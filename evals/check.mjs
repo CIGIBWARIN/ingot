@@ -251,6 +251,13 @@ for (const name of ['home', 'J\u00fcrgen']) {
   const made = win ? path.join(b.home, 'AppData', 'yt-dlp', 'config.txt') : path.join(b.home, '.config', 'yt-dlp', 'config');
   check(fs.existsSync(made) && fs.readFileSync(made, 'utf8') === '--js-runtimes node\n', 'setup: no yt-dlp config where there was none');
 }
+// A home folder yt-dlp can't print in the PC's code page: the file made by the first run is still recognised.
+{
+  const b = box({ user: '\u65e5\u672c' });
+  b.setup('--no-plugins');
+  const r = b.setup('--no-plugins');
+  check(r.status === 0 && !r.stdout.includes('Left your yt-dlp config'), "setup: did not recognise its own yt-dlp config under a home folder yt-dlp can't print");
+}
 
 fs.rmSync(root, { recursive: true, force: true });
 

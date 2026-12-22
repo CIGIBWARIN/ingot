@@ -245,11 +245,15 @@ function updateYtDlp(hasWinget) {
 }
 
 // The user config yt-dlp loads now: its path, null if it has one we can't name, undefined if it has none.
-function loadedYtDlpConfig() {
+function loadedYtDlpConfig(usual) {
   // The path comes in the PC's code page on Windows and in UTF-8 elsewhere, so take the bytes and try both.
   const line = run('yt-dlp', ['-v'], { quiet: true, encoding: 'latin1' }).err.match(/^\[debug\] User config "(.*)": \[/m);
   if (!line) return undefined;
-  return [Buffer.from(line[1], 'latin1').toString('utf8'), line[1]].find((f) => fs.existsSync(f)) ?? null;
+  const named = [Buffer.from(line[1], 'latin1').toString('utf8'), line[1]].find((f) => fs.existsSync(f));
+  if (named) return named;
+  // yt-dlp drops characters the code page lacks (a user folder named 日本); the end of the path still tells the usual file.
+  const end = usual.split(path.sep).slice(-3).join(path.sep);
+  return line[1].endsWith(end) && fs.existsSync(usual) ? usual : null;
 }
 
 async function installTools() {
@@ -304,8 +308,9 @@ async function installTools() {
   }
   // yt-dlp needs a JavaScript runtime for some sites (YouTube). Point it at the Node we already have instead of adding Deno.
   // It reads only the first user config it finds, so add to the one it already loads: a new file could hide that one.
-  const loaded = loadedYtDlpConfig();
-  const ytConf = loaded ?? (isWin ? path.join(process.env.APPDATA ?? '', 'yt-dlp', 'config.txt') : path.join(os.homedir(), '.config', 'yt-dlp', 'config'));
+  const usual = isWin ? path.join(process.env.APPDATA ?? '', 'yt-dlp', 'config.txt') : path.join(os.homedir(), '.config', 'yt-dlp', 'config');
+  const loaded = loadedYtDlpConfig(usual);
+  const ytConf = loaded ?? usual;
   // latin1 keeps the user's bytes as they are.
   const conf = loaded !== null && fs.existsSync(ytConf) ? fs.readFileSync(ytConf, 'latin1') : '';
   const knowsJs = run('yt-dlp', ['--help'], { quiet: true }).out.includes('--js-runtimes');
