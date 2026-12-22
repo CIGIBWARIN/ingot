@@ -4,7 +4,8 @@ import fs from 'node:fs';
 
 const DB_CLIENT = /(^|[\s/])(psql|mysql|mariadb|sqlite3|sqlcmd|invoke-sqlcmd|cockroach|clickhouse-client|d1 execute)($|\s)/i;
 const SECRET = /((^|[\\/])(?!.*\.(example|sample|template|dist|defaults|d\.ts)$)([\w.-]*\.env|\.env\.[\w.-]+)$)|cloudflared[\\/].*\.(json|pem)$/i;
-const has = (a, short, long) => a.some((x) => x === long || (short && new RegExp(`^-[a-zA-Z]*${short}`).test(x)));
+// Git and GNU tools accept a long option cut short, so --har counts as --hard.
+const has = (a, short, long) => a.some((x) => (x.length > 2 && x.startsWith('--') && long?.startsWith(x)) || (short && new RegExp(`^-[a-zA-Z]*${short}`).test(x)));
 // A delete target that could take far more than was meant: a root, home, drive, parent, bare wildcard or variable.
 const wide = (t) => {
   const p = t.replace(/\\/g, '/').replace(/\/{2,}/g, '/').replace(/(.)\/$/, '$1');
@@ -17,12 +18,13 @@ const git = (sub, test) => (p, a) => p === 'git' && a[0] === sub && test(a.slice
 const docker = (test) => (p, a) => /^(docker|podman)(-compose)?$/.test(p) && test(p.endsWith('compose') ? ['compose', ...a] : a);
 const RULES = [
   ['a force push overwrites commits on the remote', 'git push --force-with-lease', git('push', (a) => has(a, 'f', '--force') || a.some((x) => /^\+./.test(x)))],
-  ['git reset --hard discards uncommitted changes', 'git stash -u', git('reset', (a) => a.includes('--hard'))],
+  ['this deletes branches on the remote', 'check first that nothing on them is unmerged', git('push', (a) => has(a, 'd', '--delete') || has(a, '', '--mirror') || a.some((x) => /^:./.test(x)))],
+  ['git reset --hard discards uncommitted changes', 'git stash -u', git('reset', (a) => has(a, '', '--hard'))],
   ['git clean -f permanently deletes untracked files', 'git clean -n to list them first', git('clean', (a) => has(a, 'f', '--force') && !has(a, 'n', '--dry-run'))],
   ['checking out "." discards uncommitted changes', 'git stash', git('checkout', (a) => a.some((x) => /^(\.\/?|:\/)$/.test(x)))],
   ['restoring "." discards uncommitted changes', 'git stash', git('restore', (a) => a.some((x) => /^(\.\/?|:\/)$/.test(x)) && (!has(a, 'S', '--staged') || has(a, 'W', '--worktree')))],
   ['force-deleting a branch can drop unmerged commits', 'git branch -d', git('branch', (a) => has(a, 'D') || (has(a, 'd', '--delete') && has(a, 'f', '--force')))],
-  ['--no-verify skips the checks the hooks run', 'the same command without it', (p, a) => p === 'git' && (a.includes('--no-verify') || (a[0] === 'commit' && a.some((x) => /^-[aeipqsvz]*n/.test(x))))],
+  ['--no-verify skips the checks the hooks run', 'the same command without it', (p, a) => p === 'git' && (has(a.filter((x) => x.length > 6), '', '--no-verify') || (a[0] === 'commit' && a.some((x) => /^-[aeipqsvz]*n/.test(x))))],
   ['removing volumes deletes the data in them', 'docker volume ls, and back up first', docker((a) => a[0] === 'volume' && /^(rm|remove|prune)$/.test(a[1]))],
   ['system prune deletes stopped containers, unused networks and images', 'docker system df to see what is there', docker((a) => a[0] === 'system' && a[1] === 'prune')],
   ['compose down -v deletes the project\'s volumes and their data', 'docker compose down', docker((a) => a[0] === 'compose' && a.includes('down') && has(a, 'v', '--volumes'))],

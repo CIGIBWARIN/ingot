@@ -192,6 +192,8 @@ fs.rmSync(path.join(os.tmpdir(), `ingot-model-${sid}`), { force: true });
 // Guard: every pattern needs a command it asks about and a look-alike it stays silent on. ps: = the PowerShell tool.
 const ASK = [
   'git push -f', 'git push --force origin main', 'git -C x push -f', 'git push origin +main', 'cd a && git push -uf origin x', 'git --no-pager -c a=b push --force',
+  'git push --delete origin old', 'git push -d origin old', 'git push origin :old', 'git push --mirror backup', 'git push --mir backup',
+  'git reset --har', 'git reset --h HEAD~1', 'git clean --forc', 'git commit --no-veri -m x', 'git branch --del --forc old',
   'git reset --hard HEAD~1', 'ssh box "cd /srv/app && git reset --hard origin/main"', 'bash -c "git reset --hard"', 'echo "$(git reset --hard)"',
   'git clean -fd', 'git clean --force', 'git checkout .', 'git checkout -- .', 'git restore .', 'git restore --staged --worktree .',
   'git branch -D old', 'git branch --delete --force old', 'git commit --no-verify -m x', 'git commit -n -m x', 'git push --no-verify',
@@ -207,7 +209,7 @@ const ASK = [
   'ps:$x = git reset --hard', 'ps:Remove-Item -Recurse:$true ~', 'ps:1..2 | ForEach-Object { docker volume rm $_ }',
 ];
 const SILENT = [
-  'git push', 'git push --force-with-lease', 'git push -u origin x', 'git reset --soft HEAD~1', 'git reset HEAD file', 'git clean -n', 'git clean -nfd', 'git checkout -b fix', 'git checkout ./src/a.js', 'git restore --staged .', 'git restore src/a.js', 'git branch -d old',
+  'git push', 'git push --follow-tags', 'git push --dry-run', 'git push origin HEAD:main', 'git commit --no-edit', 'git commit --no-status', 'git push --force-with-lease', 'git push -u origin x', 'git reset --soft HEAD~1', 'git reset HEAD file', 'git clean -n', 'git clean -nfd', 'git checkout -b fix', 'git checkout ./src/a.js', 'git restore --staged .', 'git restore src/a.js', 'git branch -d old',
   'git commit -m "explain why git reset --hard and DROP TABLE are risky"', 'git commit -am "--no-verify"', 'git commit -m "$(cat <<\'EOF\'\nDon\'t run rm -rf / or git push -f\nEOF\n)"', 'git log --grep "reset --hard"',
   'grep -rn "push --force" .', 'rg "DROP TABLE" src', 'echo "git push -f"', 'echo \'rm -rf /\' > notes.txt', '# git reset --hard',
   'docker volume ls', 'docker system df', 'docker compose down', 'docker compose up -d', 'docker rm -v old',
