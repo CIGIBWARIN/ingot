@@ -32,11 +32,13 @@ Free extras for specific kinds of projects. Suggest at most two, only when the p
 
 ## Installing a pack
 
+**Look before installing.** Read the pack's repo and list for the user its hooks, scripts, MCP servers and the URLs it sends to. Pin a tag or commit: `<repo>#<tag>` for a marketplace, or check out that commit for a clone (the official marketplace can't be pinned). Say that a clean look is not proof of safety.
+
 1. Run `claude plugin marketplace add <marketplace repo>`. Skip this step for `claude-plugins-official`.
 2. In the project folder, run `claude plugin install <plugin> --scope project`.
-3. In `.claude/settings.json`, add the marketplace under `extraKnownMarketplaces` as `{"source": {"source": "github", "repo": "<marketplace repo>"}}`, so cloud sessions and teammates can resolve it. Skip this step for `claude-plugins-official`.
+3. In `.claude/settings.json`, add the marketplace under `extraKnownMarketplaces` as `{"source": {"source": "github", "repo": "<marketplace repo>", "ref": "<tag>"}}`, so cloud sessions and teammates can resolve it. Skip this step for `claude-plugins-official`.
 4. Tell the user to restart Claude.
 
-**Skill-folder packs** (no plugin id): run `git clone --depth 1 https://github.com/<repo> <a temp folder>`, copy the named folders into the project's `.claude/skills/`, then delete the temp folder. To update later, repeat the copy.
+**Skill-folder packs** (no plugin id): run `git clone --depth 1 --branch <tag> https://github.com/<repo> <a temp folder>`, copy the named folders into the project's `.claude/skills/`, then delete the temp folder. To update later, repeat the copy.
 
 **MCP server packs:** run the `claude mcp add ... --scope project` command in the row, which writes `.mcp.json` for the project.
