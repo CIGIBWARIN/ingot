@@ -102,6 +102,13 @@ const home = process.env.HOME, stateFile = path.join(home, 'state.json');
 const state = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
 fs.appendFileSync(path.join(home, 'calls.log'), [name, ...a].join(' ') + '\\n');
 if (name === 'python3') console.log('True');
+if (name === 'yt-dlp') {
+  const appData = process.env.APPDATA ? path.join(process.env.APPDATA, 'yt-dlp', 'config.txt') : '';
+  const found = [process.platform === 'win32' ? appData : path.join(home, '.config', 'yt-dlp', 'config'), path.join(home, 'yt-dlp.conf')].find((f) => fs.existsSync(f));
+  if (a[0] === '--help') console.log('--js-runtimes RUNTIME');
+  // The real program prints the path in the PC's own code page, not UTF-8.
+  if (a[0] === '-v') { if (found) process.stderr.write(Buffer.from('[debug] User config "' + found + '": []\\n', 'latin1')); process.exit(2); }
+}
 if (name === 'claude') {
   const scope = a[a.indexOf('--scope') + 1], here = scope === 'project' ? { projectPath: process.cwd() } : {};
   const same = (i, id) => i.id === id && i.scope === scope && i.projectPath === here.projectPath;
@@ -122,9 +129,9 @@ const stubbed = ['claude', 'git', 'python3', 'ffmpeg', 'yt-dlp', 'winget', 'powe
 const names = Object.fromEntries(lines('marketplaces.txt').map((l) => l.split(/\s+/)).map(([n, s]) => [s.split('#')[0], n]));
 let boxes = 0;
 // A fresh home and project folder with the given plugins and marketplaces already installed.
-function box({ plugins = [], markets = [], settings } = {}) {
+function box({ plugins = [], markets = [], settings, user = 'home' } = {}) {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(root, `box${boxes++}-`)));
-  const home = path.join(dir, 'home'), project = path.join(dir, 'project'), bin = path.join(home, '.local', 'bin');
+  const home = path.join(dir, user), project = path.join(dir, 'project'), bin = path.join(home, '.local', 'bin');
   fs.mkdirSync(bin, { recursive: true });
   fs.mkdirSync(project);
   for (const name of stubbed) {
@@ -217,6 +224,23 @@ for (const [args, scope] of [[['--remove', '--user'], 'user'], [['--remove'], 'p
   fs.writeFileSync(file, JSON.stringify({ ...b.state(), broken: null }));
   b.setup('--remove');
   check(!b.state().plugins.length, 'setup --remove: a second run did not finish a partly failed removal');
+}
+
+// yt-dlp reads one user config: the option goes into that one, and a new file must not hide it.
+for (const name of ['home', 'J\u00fcrgen']) {
+  const b = box({ user: name });
+  const mine = path.join(b.home, 'yt-dlp.conf');
+  const other = win ? path.join(b.home, 'AppData', 'yt-dlp', 'config.txt') : path.join(b.home, '.config', 'yt-dlp', 'config');
+  fs.writeFileSync(mine, '--no-mtime');
+  const r = b.setup('--no-plugins');
+  check(r.status === 0, `setup: the tools step failed with stubs: ${r.stdout}${r.stderr}`);
+  check(fs.readFileSync(mine, 'utf8') === '--no-mtime\n--js-runtimes node\n' && !fs.existsSync(other), `setup: hid the user's yt-dlp config (${name})`);
+}
+{
+  const b = box();
+  b.setup('--no-plugins');
+  const made = win ? path.join(b.home, 'AppData', 'yt-dlp', 'config.txt') : path.join(b.home, '.config', 'yt-dlp', 'config');
+  check(fs.existsSync(made) && fs.readFileSync(made, 'utf8') === '--js-runtimes node\n', 'setup: no yt-dlp config where there was none');
 }
 
 fs.rmSync(root, { recursive: true, force: true });

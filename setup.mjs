@@ -62,8 +62,8 @@ const isInstalled = (list, p, scope, cwd) => list.some((i) => i.id === p && i.sc
 
 // shell:true so Windows .cmd shims (npm, claude) resolve; arguments are fixed strings from this repo or quoted paths.
 function run(cmd, cmdArgs, opts = {}) {
-  const r = spawnSync([cmd, ...cmdArgs].join(' '), { shell: true, stdio: opts.quiet ? 'pipe' : 'inherit', encoding: 'utf8', cwd: opts.cwd, maxBuffer: 1 << 26 });
-  return { ok: r.status === 0, out: (r.stdout || '').trim(), code: r.status };
+  const r = spawnSync([cmd, ...cmdArgs].join(' '), { shell: true, stdio: opts.quiet ? 'pipe' : 'inherit', encoding: opts.encoding ?? 'utf8', cwd: opts.cwd, maxBuffer: 1 << 26 });
+  return { ok: r.status === 0, out: (r.stdout || '').trim(), err: r.stderr || '', code: r.status };
 }
 
 // `claude ... --json` may print a notice before the JSON; anything unreadable is reported, not guessed at.
@@ -244,6 +244,14 @@ function updateYtDlp(hasWinget) {
   }
 }
 
+// The user config yt-dlp loads now: its path, null if it has one we can't name, undefined if it has none.
+function loadedYtDlpConfig() {
+  // The path comes in the PC's code page on Windows and in UTF-8 elsewhere, so take the bytes and try both.
+  const line = run('yt-dlp', ['-v'], { quiet: true, encoding: 'latin1' }).err.match(/^\[debug\] User config "(.*)": \[/m);
+  if (!line) return undefined;
+  return [Buffer.from(line[1], 'latin1').toString('utf8'), line[1]].find((f) => fs.existsSync(f)) ?? null;
+}
+
 async function installTools() {
   const mac = process.platform === 'darwin', linux = process.platform === 'linux';
   const hasWinget = isWin && onPath('winget'), hasBrew = mac && onPath('brew');
@@ -295,15 +303,21 @@ async function installTools() {
     fail('yt-dlp', isWin ? viaWinget('yt-dlp.yt-dlp') : `download it from https://github.com/yt-dlp/yt-dlp/releases/latest to ${localYtDlp}`);
   }
   // yt-dlp needs a JavaScript runtime for some sites (YouTube). Point it at the Node we already have instead of adding Deno.
-  const ytConf = isWin ? path.join(process.env.APPDATA ?? '', 'yt-dlp', 'config.txt') : path.join(os.homedir(), '.config', 'yt-dlp', 'config');
-  const conf = fs.existsSync(ytConf) ? fs.readFileSync(ytConf, 'utf8') : '';
+  // It reads only the first user config it finds, so add to the one it already loads: a new file could hide that one.
+  const loaded = loadedYtDlpConfig();
+  const ytConf = loaded ?? (isWin ? path.join(process.env.APPDATA ?? '', 'yt-dlp', 'config.txt') : path.join(os.homedir(), '.config', 'yt-dlp', 'config'));
+  // latin1 keeps the user's bytes as they are.
+  const conf = loaded !== null && fs.existsSync(ytConf) ? fs.readFileSync(ytConf, 'latin1') : '';
   const knowsJs = run('yt-dlp', ['--help'], { quiet: true }).out.includes('--js-runtimes');
-  if (knowsJs && !conf.includes('--js-runtimes')) {
+  // PowerShell 5 writes UTF-16, which appended bytes would garble.
+  if (loaded === null || /^(\xff\xfe|\xfe\xff)/.test(conf)) {
+    console.log('Left your yt-dlp config as it is. For YouTube, add this line to it: --js-runtimes node');
+  } else if (knowsJs && !conf.includes('--js-runtimes')) {
     fs.mkdirSync(path.dirname(ytConf), { recursive: true });
     fs.appendFileSync(ytConf, `${conf && !conf.endsWith('\n') ? '\n' : ''}--js-runtimes node\n`);
   } else if (!knowsJs && conf.includes('--js-runtimes node\n')) {
     // An older yt-dlp rejects its whole config over an unknown option, so drop the line an earlier run added.
-    fs.writeFileSync(ytConf, conf.replace('--js-runtimes node\n', ''));
+    fs.writeFileSync(ytConf, conf.replace('--js-runtimes node\n', ''), 'latin1');
   }
   const binFor = { pyright: 'pyright', 'typescript-language-server': 'typescript-language-server', typescript: 'tsc' };
   const missingLs = () => readList('npm-globals.txt').filter((p) => !onPath(binFor[p] ?? p));
