@@ -43,10 +43,11 @@ function readList(name) {
 }
 
 // marketplaces.txt lines: "<name> <github owner/repo>[#tag]"; a tag pins that marketplace to a tested release.
+// INGOT_REF is for the install tests: Ingot's own plugins then come from the branch being tested, not from stable.
 const markets = () => readList('marketplaces.txt').map((l) => {
   const [name, source] = l.split(/\s+/);
   const [repoSlug, ref] = source.split('#');
-  return [name, repoSlug, ref];
+  return [name, repoSlug, name === 'ingot' && process.env.INGOT_REF || ref];
 });
 const githubSource = (repoSlug, ref) => ({ source: 'github', repo: repoSlug, ...(ref && { ref }) });
 // Ingot's own two halves: the advice (always-on rules, coaching, style) and the skills (the /ingot:* commands).
