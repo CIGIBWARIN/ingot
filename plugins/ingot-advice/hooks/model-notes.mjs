@@ -1,10 +1,5 @@
-// UserPromptSubmit: add short notes for the model now answering, from Anthropic's prompting guide for that model.
-// Hooks aren't told the model, so read it from the transcript's latest reply, or settings or env on the first prompt;
-// failing both, send every model's notes once and let Claude, whose system prompt names its model, pick its own.
-// Each note's heading names the model version it was written for and goes only to that version: advice for one model
-// can be wrong for the next, so a newer one gets nothing until /maintain refreshes the note.
-// Notes go in once per model per context: again after /model, and after a fresh start, /clear or /compact,
-// which the session hook marks by deleting this session's state file.
+// Hooks aren't told the model, so read it from the transcript, then settings; failing both, send every note once.
+// A note goes only to the version in its heading: advice for one model can be wrong for the next.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -51,8 +46,6 @@ try {
     const version = model.match(/(?:fable|mythos|opus|sonnet)-(\d+(?:-\d{1,2})?)(?!\d)/)?.[1].replace('-', '.');
     const fits = family && note(family).match(/^## On \w+ ([\d.]+)/m)?.[1] === version ? family : 'none';
     let context = '';
-    // Model not known yet (a first prompt on the account's default model): send every model's notes once, since
-    // the system prompt names the model; the next prompt then only records which one it was.
     if (!known && !last) { context = '\nApply only a section below that names the model and version you are; otherwise ignore them all.\n' + FAMILIES.map(([, f]) => note(f)).join(''); last = 'all'; }
     else if (last === 'all' && known) last = fits;
     else if (known && last !== fits) { last = fits; if (fits !== 'none') context = note(fits); }

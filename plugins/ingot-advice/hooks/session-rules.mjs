@@ -1,7 +1,3 @@
-// SessionStart / SubagentStart: inject the working rules and the project's category rules, and (argv[2] = coach)
-// coaching, reply style and at most one project offer. Helper agents (argv[2] = SubagentStart) get only the short subagent rules.
-// PreCompact prints what the summary must keep, as plain text.
-// This is the advice half of Ingot; the /ingot:* skills live in the separate `ingot` plugin.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -10,10 +6,9 @@ import { execFileSync } from 'node:child_process';
 import { safeList, isCodeProject, modelState } from './project.mjs';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-// The pack list lives in the skills half (plugin `ingot`). Look in this folder (eval copies merge both halves), beside
-// it in the repo (plugins/ingot), then in the plugin cache (cache/<marketplace>/ingot/<version>), same version first.
+// The pack list is in the other plugin: merged here in evals, beside it in the repo, or in the plugin cache.
 function packsFile() {
-  const rel = path.join('skills', 'specialize', 'packs.md');
+  const rel = path.join('skills', 'settings', 'packs.md');
   const cache = path.join(root, '..', '..', 'ingot');
   const versions = safeList(cache).map((v) => path.join(cache, v)).sort((a, b) => mtime(b) - mtime(a));
   return [root, path.join(root, '..', 'ingot'), path.join(cache, path.basename(root)), ...versions]
@@ -21,23 +16,20 @@ function packsFile() {
 }
 const mtime = (f) => { try { return fs.statSync(f).mtimeMs; } catch { return 0; } };
 const packs = packsFile();
-const paths = { '{packs}': packs ? `\`${packs}\`` : '`/ingot:specialize`', '{advice}': `\`${path.join(root, 'advice')}\`` };
-// The desktop app's Code tab swaps some terminal commands for its own menus. A line ending in {cli} or {desktop}
-// loads only there; CLAUDE_CODE_ENTRYPOINT isn't documented, so the app's version variable backs it up.
+const paths = { '{packs}': packs ? `\`${packs}\`` : '`/ingot:settings tune`', '{advice}': `\`${path.join(root, 'advice')}\`` };
+// CLAUDE_CODE_ENTRYPOINT isn't documented, so the app's version variable backs it up.
 const surface = process.env.CLAUDE_CODE_ENTRYPOINT === 'claude-desktop' || process.env.CLAUDE_CODE_DESKTOP_APP_VERSION ? 'desktop' : 'cli';
 const tag = / \{(cli|desktop)\}$/;
 const read = (f) => fs.readFileSync(path.join(root, f), 'utf8').split(/\r?\n/)
   .filter((l) => !tag.test(l) || l.endsWith(`{${surface}}`)).map((l) => l.replace(tag, '').replace(/\{packs\}|\{advice\}/g, (m) => paths[m])).join('\n');
 const readJson = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8').replace(/^﻿/, '')); } catch { return {}; } };
 
-// Settings come from env (settings.json "env") or, as a fallback, the settings files themselves.
-// Names before the Ingot rename (CLAUDE_SETUP_*) still work.
 function setting(name) {
-  const keys = [`INGOT_${name}`, `CLAUDE_SETUP_${name}`];
-  for (const k of keys) if (process.env[k]) return process.env[k];
+  const key = `INGOT_${name}`;
+  if (process.env[key]) return process.env[key];
   for (const f of ['.claude/settings.local.json', '.claude/settings.json', path.join(os.homedir(), '.claude', 'settings.json')]) {
-    const env = readJson(f).env ?? {};
-    for (const k of keys) if (env[k]) return env[k];
+    const v = readJson(f).env?.[key];
+    if (v) return v;
   }
   return '';
 }
@@ -45,7 +37,6 @@ function setting(name) {
 const pick = (name, allowed, fallback) => { const v = setting(name).toLowerCase(); return allowed.includes(v) ? v : fallback; };
 
 const CATEGORIES = ['coding', 'content', 'agentic', 'research'];
-// Category comes from /ingot:specialize (INGOT_CATEGORY); before that, code files imply coding.
 function categories() {
   const set = setting('CATEGORY').toLowerCase().split(/[\s,]+/).filter((c) => CATEGORIES.includes(c));
   if (set.length) return set;
@@ -98,8 +89,7 @@ const sub = part === 'SubagentStart';
 const send = (additionalContext) => process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: sub ? 'SubagentStart' : 'SessionStart', additionalContext } }));
 
 try {
-  // Claude Code caps each hook's context at 10,000 characters, so a session start runs this twice:
-  // once for the rules and category rules, once (argv[2] = coach) for coaching, reply style and the offer.
+  // Runs twice per session start (argv[2] = coach the second time): Claude Code caps each hook's output at 10,000 characters.
   let input = {};
   try { input = JSON.parse(fs.readFileSync(0, 'utf8') || '{}'); } catch {}
   let context = '';
@@ -107,19 +97,17 @@ try {
   else if (sub) context = read('subagent.md');
   else if (part === 'rules') {
     context = read('rules.md');
-    // A fresh context: model-notes.mjs adds the model's notes again on the next prompt.
+    // Makes model-notes.mjs add its notes again.
     if (input.session_id) fs.rmSync(modelState(input.session_id), { force: true });
     for (const c of categories()) context += read(`categories/${c}.md`);
     if (input.source === 'compact') context += afterCompact();
   } else {
-    // Coaching: off, light, full (default) or extra. Every level gets the same tips; a line starting `[level]`
-    // says how often that level speaks up. Reply style: off, lite (default) or core.
-    const coach = pick('COACH', ['off', 'light', 'full', 'extra'], 'full');
-    if (coach !== 'off') context += read('coach/tips.md').split('\n')
-      .filter((l) => !/^\[(light|full|extra)\] /.test(l) || l.startsWith(`[${coach}] `))
+    const tips = pick('TIPS', ['on', 'rare', 'off'], 'on');
+    if (tips !== 'off') context += read('coach/tips.md').split('\n')
+      .filter((l) => !/^\[(on|rare)\] /.test(l) || l.startsWith(`[${tips}] `))
       .map((l) => l.replace(/^\[\w+\] /, '')).join('\n');
-    const style = pick('STYLE', ['off', 'lite', 'core'], 'lite');
-    if (style !== 'off') context += read(`style/${style}.md`);
+    const replies = pick('REPLIES', ['short', 'detailed', 'off'], 'short');
+    if (replies !== 'off') context += read(`style/${replies}.md`);
     // Offers only on a fresh start, so /clear and /compact don't repeat them.
     if (!input.source || input.source === 'startup') context += offer() + unpushed();
   }

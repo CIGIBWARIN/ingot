@@ -4,7 +4,7 @@ The advice repeated most often across official and independent sources: Claude c
 
 ### Give Claude a check it can run
 **Grade:** solid. **Why:** without a pass/fail signal Claude stops when the work looks finished, and the user becomes the test suite. With one, it loops on its own: change, run, read the failure, fix. The power user tips call this the single most impactful tip. **Cost:** setup work, and a weak check gives false confidence.
-**Do it:** one command for tests, types or lint, named near the top of CLAUDE.md; ask for "run the auth tests and keep going until they pass". **In Ingot:** working rule "Done means verified"; `/ingot:specialize` finds and runs the real commands.
+**Do it:** one command for tests, types or lint, named near the top of CLAUDE.md; ask for "run the auth tests and keep going until they pass". **In Ingot:** working rule "Done means verified"; `/ingot:settings tune` finds and runs the real commands.
 **Sources:** [Best practices](https://code.claude.com/docs/en/best-practices); [Power user tips](https://support.claude.com/en/articles/14554000-advanced-claude-code-usage-tips); Anthropic, [Building effective agents](https://www.anthropic.com/engineering/building-effective-agents) (Dec 2024); Simon Willison, [Designing agentic loops](https://simonwillison.net/2025/Sep/30/designing-agentic-loops/) (Sep 2025); SWE-agent's ablation, where removing lint-on-edit cut the solve rate by 3 points ([Yang et al., 2024](https://arxiv.org/abs/2405.15793)).
 
 ### Ask for evidence, not "done"
@@ -19,7 +19,7 @@ The advice repeated most often across official and independent sources: Claude c
 
 ### Test user-facing work like a user
 **Grade:** solid. **Why:** unit tests and curl miss what only shows in a running app. Anthropic's long-running harness found bugs only when an agent drove the live app in a browser. **Cost:** slower; browser tools have blind spots (native dialogs).
-**Do it:** the built-in browser or Claude in Chrome, a screenshot next to the mockup, `/run` and `/verify`. **In Ingot:** coding category ("Look at the real result"); `/ingot:build-to-target`.
+**Do it:** the built-in browser or Claude in Chrome, a screenshot next to the mockup, `/run` and `/verify`. **In Ingot:** coding category ("Look at the real result"); `/ingot:build`.
 **Sources:** Anthropic, [Effective harnesses for long-running agents](https://www.anthropic.com/engineering/effective-harnesses-for-long-running-agents) (Nov 2025) and [Harness design for long-running apps](https://www.anthropic.com/engineering/harness-design-long-running-apps) (Mar 2026); Lauren Tan (above).
 
 ### Make "done" enforceable on long or unattended runs
@@ -29,7 +29,7 @@ The advice repeated most often across official and independent sources: Claude c
 
 ### Give each deployed project a deploy skill with a check script and gotchas
 **Grade:** plausible (the gotchas advice is Anthropic's own experience; the study measured skills in general). **Why:** "deployed" and "working" differ, and a skill keeps the steps, the check and the traps already hit where the next deploy reads them. Anthropic reports that verification skills had the most measurable effect on output quality, and calls the gotchas list a skill's highest-signal part. Across 87 tasks, curated skills raised pass rates from 33.9% to 50.5%, and focused ones beat large bundles. **Cost:** one description per session, and upkeep; a check that reads a cached page passes falsely.
-**Do it:** the steps, a script that exits non-zero unless the live version equals the deployed commit, the rollback command, and a Gotchas list that grows only after a real failure. **In Ingot:** `/ingot:specialize` offers one.
+**Do it:** the steps, a script that exits non-zero unless the live version equals the deployed commit, the rollback command, and a Gotchas list that grows only after a real failure. **In Ingot:** on request, or offered by `/ingot:settings tune` when past sessions show repeated deploys.
 **Sources:** Anthropic, [How we use skills](https://claude.dev/blog/lessons-from-building-claude-code-how-we-use-skills/) (Jun 2026, opened 2026-12-21) and [Verification loops with skills](https://claude.com/blog/building-verification-loops-in-claude-code-with-skills) (Jul 2026, opened 2026-12-21); Li et al., [SkillsBench](https://arxiv.org/abs/2602.12670) (v4, Jun 2026, abstract opened 2026-12-21).
 
 ### Budget for verification

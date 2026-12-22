@@ -2,7 +2,7 @@
   "name": "ingot",
   "version": "1.0.0",
   "private": true,
-  "description": "Ingot for Claude Code: one-command setup with lean rules, specialization, coaching and curated plugins",
+  "description": "Ingot for Claude Code: one-command setup with lean rules, eight commands, tips and curated plugins",
   "type": "module",
   "bin": {
     "ingot": "setup.mjs"

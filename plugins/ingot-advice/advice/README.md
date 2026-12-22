@@ -35,7 +35,7 @@ Official guidance means Anthropic's Claude Code docs and engineering posts. Wher
 
 ## How advice gets in
 
-Run `/ingot:advice <link, video or tip>`. It finds the original source, compares it with the official docs, looks for independent critiques, checks the numbers and who is selling what, then grades it. Inside the Ingot repo it files the result here. In any other project it applies what holds up in the strongest form that fits: a failing check first, a CLAUDE.md line last.
+Run `/ingot:improve <link, video or tip>`. It finds the original source, compares it with the official docs, looks for independent critiques, checks the numbers and who is selling what, then grades it. Inside the Ingot repo it files the result here. In any other project it applies what holds up in the strongest form that fits: a failing check first, a CLAUDE.md line last.
 
 A quick test for any tip: advice that comes with a mechanism, admits its costs and matches the official docs is usually sound. Big numbers with no mechanism and no downsides need more digging. A small experiment in your own repo beats any source.
 
@@ -43,7 +43,7 @@ An entry reaches the always-on files only if it's solid, nearly every session ne
 
 ## Project checklist
 
-What `/ingot:advice` (with no argument) checks a project against. Each line links to its entry.
+What `/ingot:improve` (with no argument) checks a project against. Each line links to its entry.
 
 1. There's one command Claude can run to check its work (tests, types or lint), and CLAUDE.md names it. ([verification](verification.md#give-claude-a-check-it-can-run))
 2. CLAUDE.md is short and hand-checked: commands, conventions that differ from the defaults, and gotchas. No folder tours or architecture overviews. ([context](context.md#keep-claudemd-short-and-only-what-claude-cant-find))

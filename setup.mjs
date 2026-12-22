@@ -389,7 +389,7 @@ function setupPlugins(scopes, cwd) {
       if (p.startsWith('i-have-adhd@')) fs.rmSync(adhdFlag, { force: true });
     }
     for (const p of readList('plugins.txt')) {
-      // A project that switched a plugin off (e.g. with /ingot:specialize) keeps it off.
+      // A project that switched a plugin off (e.g. with /ingot:settings tune) keeps it off.
       if (scope === 'project' && enabled[p] === false) continue;
       targets.push([p, scope]);
       console.log(`Plugin ${p} (${scope})`);
@@ -437,17 +437,27 @@ function repin(name, repoSlug, ref) {
   if (!run('claude', ['plugin', 'marketplace', 'add', source]).ok) fail(`marketplace ${name}`, `run: claude plugin marketplace add ${source}`);
 }
 
-// settings.json in this repo holds defaults (env, spinner tips); values already in the target file win.
+// Ingot 1 names and values. A value that is now the default is dropped instead of stored.
+const RENAMED = { STYLE: ['REPLIES', { off: 'off' }], COACH: ['TIPS', { off: 'off', light: 'rare' }] };
+function renameSettings(env = {}) {
+  let changed = false;
+  for (const [k, v] of Object.entries(env)) {
+    const name = k.match(/^(?:CLAUDE_SETUP|INGOT)_(.+)$/)?.[1];
+    if (!name || (k.startsWith('INGOT_') && !RENAMED[name])) continue;
+    const [to, values] = RENAMED[name] ?? [name, { [v]: v }];
+    if (values[v]) env[`INGOT_${to}`] ??= values[v];
+    delete env[k];
+    changed = true;
+  }
+  return changed;
+}
+
+// Values already in the target file win.
 function applySettings(file, declareMarketplaces, hadIngot) {
   const ours = readJson(path.join(repo, 'settings.json'));
   const settings = readJson(file);
   settings.env = { ...ours.env, ...settings.env };
-  // Settings from before the Ingot rename: CLAUDE_SETUP_STYLE becomes INGOT_STYLE, and so on.
-  for (const [k, v] of Object.entries(settings.env)) {
-    if (!k.startsWith('CLAUDE_SETUP_')) continue;
-    settings.env[k.replace('CLAUDE_SETUP_', 'INGOT_')] ??= v;
-    delete settings.env[k];
-  }
+  renameSettings(settings.env);
   // Our own tips are refreshed (they name our commands); tips the user wrote are kept.
   if (!settings.spinnerTipsOverride || settings.spinnerTipsOverride.tips?.some((t) => /^\/(toolkit|ingot):/.test(t))) {
     settings.spinnerTipsOverride = ours.spinnerTipsOverride;
@@ -478,7 +488,7 @@ function remove(scope, cwd) {
   const installed = hasClaude ? claudeJson('plugin', 'list') ?? [] : [];
   const pcWide = scope === 'project' && OURS.some((p) => isInstalled(installed, p, 'user', cwd));
   // The other plugins and env values are common ones: without a sign of Ingot at this scope, they are the user's.
-  // INGOT_* values are no sign: /ingot:settings and /ingot:specialize write them where Ingot runs from the other scope.
+  // INGOT_* values are no sign: /ingot:settings writes them where Ingot runs from the other scope.
   const setUp = installed.some((i) => (OURS.includes(i.id) || i.id.endsWith('@claude-setup')) && isInstalled(installed, i.id, scope, cwd)) ||
     ingotIn(settings) || settings.spinnerTipsOverride?.tips?.some((t) => /^\/(toolkit|ingot):/.test(t));
   // With Ingot also on PC-wide, switch it off here explicitly; the other plugins stay as the PC-wide setup has them.
@@ -607,6 +617,11 @@ if (!has('--no-tools')) await installTools();
 const scopes = [userMode ? 'user' : 'project'];
 const hadProject = !has('--no-plugins') && setupPlugins(scopes, cwd);
 for (const scope of scopes) applySettings(settingsFile(scope, cwd), scope === 'project' && !has('--no-plugins'), hadProject);
+// Reply and tip settings are saved for the user even where Ingot is on per project.
+if (!scopes.includes('user')) {
+  const mine = readJson(settingsFile('user'));
+  if (renameSettings(mine.env)) writeJson(settingsFile('user'), mine);
+}
 finish(userMode ? '\nDone. Ingot is on for every project on this PC. Open a new terminal, type claude, press Enter.'
   : '\nDone. Ingot is on for this folder. Open a new terminal here and type claude, or open this folder in the desktop app\'s Code tab.' +
     '\nIf the folder is in git, commit .claude/settings.json so teammates and cloud sessions get the same setup.');

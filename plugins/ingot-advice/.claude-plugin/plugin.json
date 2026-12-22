@@ -1,6 +1,6 @@
 {
   "name": "ingot-advice",
-  "description": "Ingot's advice half: the vetted working rules, category rules, coaching and reply style Claude follows in every session, plus the sourced advice library behind them.",
+  "description": "Ingot's advice half: the vetted working rules, category rules, tips and reply style Claude follows in every session, plus the sourced advice library behind them.",
   "author": { "name": "CIGIBWARIN", "url": "https://github.com/CIGIBWARIN" },
   "license": "MIT"
 }

@@ -1,6 +1,6 @@
 {
   "name": "ingot",
-  "description": "Ingot's skills half: the /ingot:* commands (start, status, queue, kickoff, specialize, workflow, delegate, cleanup, build-to-target, launch-check, compliance, advice, settings, update) and a silent-failure-hunter agent.",
+  "description": "Ingot's skills half: the /ingot:* commands (start, build, check, cleanup, delegate, improve, settings, update) and a silent-failure-hunter agent.",
   "author": { "name": "CIGIBWARIN", "url": "https://github.com/CIGIBWARIN" },
   "license": "MIT"
 }

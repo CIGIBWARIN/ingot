@@ -15,7 +15,7 @@ const check = (ok, what) => { if (!ok) problems.push(what); };
 const lines = (f) => fs.readFileSync(path.join(repo, f), 'utf8').split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
 
 // Syntax of every script.
-for (const f of ['setup.mjs', 'evals/run.mjs', 'evals/complete.mjs', 'evals/check.mjs', 'plugins/ingot/skills/status/status.mjs', ...fs.readdirSync(hooks).map((h) => `plugins/ingot-advice/hooks/${h}`)]) {
+for (const f of ['setup.mjs', 'evals/run.mjs', 'evals/complete.mjs', 'evals/check.mjs', 'plugins/ingot/skills/start/status.mjs', ...fs.readdirSync(hooks).map((h) => `plugins/ingot-advice/hooks/${h}`)]) {
   if (!f.endsWith('.mjs')) continue;
   const r = spawnSync(process.execPath, ['--check', path.join(repo, f)], { encoding: 'utf8' });
   check(r.status === 0, `${f} has a syntax error: ${r.stderr.trim().split('\n')[0]}`);
@@ -72,21 +72,21 @@ fs.mkdirSync(home);
 fs.mkdirSync(tmp);
 fs.writeFileSync(path.join(tmp, 'app.py'), '');
 const hook = (file, args, input, env = {}) => {
-  const clean = { ...process.env, HOME: home, USERPROFILE: home, CLAUDE_CODE_DESKTOP_APP_VERSION: '', INGOT_STYLE: '', INGOT_COACH: '', INGOT_CATEGORY: '', ...env };
+  const clean = { ...process.env, HOME: home, USERPROFILE: home, CLAUDE_CODE_DESKTOP_APP_VERSION: '', INGOT_REPLIES: '', INGOT_TIPS: '', INGOT_CATEGORY: '', ...env };
   const r = spawnSync(process.execPath, [path.join(hooks, file), ...args], { cwd: tmp, input: JSON.stringify(input), encoding: 'utf8', env: clean });
   try { return JSON.parse(r.stdout).hookSpecificOutput.additionalContext; } catch { return ''; }
 };
 for (const [surface, expect, absent] of [['cli', '`/plan <task>`', 'mode menu'], ['claude-desktop', 'mode menu', '`/plan <task>`']]) {
-  for (const coach of ['light', 'full', 'extra']) {
-    const env = { CLAUDE_CODE_ENTRYPOINT: surface, INGOT_COACH: coach, INGOT_STYLE: 'core', INGOT_CATEGORY: 'coding,content,agentic,research' };
+  for (const tips of ['on', 'rare']) {
+    const env = { CLAUDE_CODE_ENTRYPOINT: surface, INGOT_TIPS: tips, INGOT_CATEGORY: 'coding,content,agentic,research' };
     const parts = [hook('session-rules.mjs', [], { source: 'startup' }, env), hook('session-rules.mjs', ['coach'], { source: 'startup' }, env)];
     const c = parts.join('');
-    check(c.includes('## Working rules'), `session hook (${surface}, ${coach}): no working rules`);
-    check(c.includes('## Coding'), `session hook (${surface}, ${coach}): a code project got no coding rules`);
-    check(!/\{(cli|desktop)\}/.test(c), `session hook (${surface}, ${coach}): a {cli}/{desktop} tag was left in`);
-    check(c.includes(expect) && !c.includes(absent), `session hook (${surface}, ${coach}): wrong surface's tips`);
-    check(!/^\[\w+\] /m.test(c) && c.includes(`Coaching is ${coach}:`) && (c.match(/Coaching is \w+:/g) ?? []).length === 1,
-      `session hook (${surface}, ${coach}): not exactly this level's line`);
+    check(c.includes('## Working rules'), `session hook (${surface}, ${tips}): no working rules`);
+    check(c.includes('## Coding'), `session hook (${surface}, ${tips}): a code project got no coding rules`);
+    check(!/\{(cli|desktop)\}/.test(c), `session hook (${surface}, ${tips}): a {cli}/{desktop} tag was left in`);
+    check(c.includes(expect) && !c.includes(absent), `session hook (${surface}, ${tips}): wrong surface's tips`);
+    check(!/^\[\w+\] /m.test(c) && c.includes(tips === 'on' ? 'whenever one would clearly help' : 'only when skipping it') && (c.match(/^Give a tip /gm) ?? []).length === 1,
+      `session hook (${surface}, ${tips}): not exactly this level's line`);
   }
 }
 check(hook('session-rules.mjs', ['SubagentStart'], {}).includes('## Working rules'), 'subagent hook: no rules');
@@ -140,7 +140,7 @@ fs.mkdirSync(work);
 git(root, 'init', '-q', '--bare', remote);
 git(work, 'init', '-q');
 git(work, 'commit', '-q', '--allow-empty', '-m', 'one');
-const start = (source) => spawnSync(process.execPath, [path.join(hooks, 'session-rules.mjs'), 'coach'], { cwd: work, input: JSON.stringify({ source }), encoding: 'utf8', env: { ...process.env, HOME: home, USERPROFILE: home, INGOT_COACH: 'off', INGOT_STYLE: 'off' } }).stdout;
+const start = (source) => spawnSync(process.execPath, [path.join(hooks, 'session-rules.mjs'), 'coach'], { cwd: work, input: JSON.stringify({ source }), encoding: 'utf8', env: { ...process.env, HOME: home, USERPROFILE: home, INGOT_TIPS: 'off', INGOT_REPLIES: 'off' } }).stdout;
 check(!start('startup').includes('Unpushed'), 'session hook: unpushed commits reported in a repo with no remote');
 git(work, 'remote', 'add', 'origin', remote);
 check(start('startup').includes('1 commit is on no remote'), 'session hook: no line for an unpushed commit');
@@ -148,9 +148,14 @@ check(!start('clear').includes('Unpushed'), 'session hook: unpushed line repeate
 git(work, 'push', '-q', 'origin', 'HEAD');
 git(work, 'fetch', '-q');
 check(!start('startup').includes('Unpushed'), 'session hook: unpushed line in a clean repo');
+// Every /ingot: command named anywhere exists.
+const commands = fs.readdirSync(path.join(repo, 'plugins', 'ingot', 'skills'));
+for (const f of ['README.md', 'settings.json', 'setup.mjs', '.claude/skills/maintain/SKILL.md', ...fs.readdirSync(path.join(repo, 'plugins'), { recursive: true }).filter((f) => /\.(md|mjs)$/.test(f)).map((f) => path.join('plugins', f))]) {
+  for (const [, c] of fs.readFileSync(path.join(repo, f), 'utf8').matchAll(/\/ingot:([a-z-]+)/g)) check(commands.includes(c), `${f}: /ingot:${c} does not exist`);
+}
 // Status script: git facts for every repo under a folder, the TODO's waiting-on lines, and no writes.
 fs.writeFileSync(path.join(work, 'TODO.md'), '# Todo\n## Waiting on you\n- pick a colour\n## Later\n- not this\n');
-const status = (dir) => spawnSync(process.execPath, [path.join(repo, 'plugins', 'ingot', 'skills', 'status', 'status.mjs'), dir], { encoding: 'utf8' }).stdout;
+const status = (dir) => spawnSync(process.execPath, [path.join(repo, 'plugins', 'ingot', 'skills', 'start', 'status.mjs'), dir], { encoding: 'utf8' }).stdout;
 for (const dir of [work, root]) {
   const s = status(dir);
   check(/## work\nbranch: \S+\ndirty files: 1\ncommits on no remote: 0\nother worktrees: 0\nopen PRs:/.test(s), `status.mjs (${path.basename(dir)}): wrong facts: ${s}`);
@@ -257,7 +262,7 @@ for (const [event, groups] of Object.entries(JSON.parse(fs.readFileSync(path.joi
   }
 }
 fs.rmSync(path.join(os.tmpdir(), `ingot-model-check-cmd-${process.pid}`), { force: true });
-// No SessionStart output may near Claude Code's 10,000-character cap, in any category, style and coaching combination.
+// No SessionStart output may near Claude Code's 10,000-character cap, in any category, reply and tip combination.
 const subsets = (all) => all.reduce((sets, c) => [...sets, ...sets.map((s) => [...s, c])], [[]]);
 const sizes = { rules: 0, coach: 0 };
 const longest = (part, env) => {
@@ -267,7 +272,8 @@ const longest = (part, env) => {
   }
 };
 for (const cats of subsets(['coding', 'content', 'agentic', 'research'])) longest('rules', { INGOT_CATEGORY: cats.join(',') || 'none' });
-for (const style of ['off', 'lite', 'core']) for (const coach of ['off', 'light', 'full', 'extra']) longest('coach', { INGOT_STYLE: style, INGOT_COACH: coach });
+for (const replies of ['short', 'detailed', 'off']) for (const tips of ['on', 'rare', 'off']) longest('coach', { INGOT_REPLIES: replies, INGOT_TIPS: tips });
+check(hook('session-rules.mjs', ['coach'], { source: 'clear' }).includes('Short and easy') && !hook('session-rules.mjs', ['coach'], { source: 'clear' }, { INGOT_REPLIES: 'off' }).includes('## Reply style'), 'session hook: replies is not short by default, or off does not turn it off');
 for (const [part, size] of Object.entries(sizes)) check(size > 0 && size <= 9000, `session hook (${part}): the longest output is ${size} characters, the limit is 9,000`);
 
 // setup.mjs, run for real against a throwaway home: every command it may call is a stub, so nothing on this PC changes.
@@ -382,8 +388,8 @@ for (const [args, scope] of [[['--remove', '--user'], 'user'], [['--remove'], 'p
   const userFile = path.join(b.home, '.claude', 'settings.json');
   const file = scope === 'user' ? userFile : path.join(b.project, '.claude', 'settings.json');
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  // /ingot:settings writes INGOT_STYLE to the user settings for project-only installs too, so it is no sign of a setup here.
-  fs.writeFileSync(file, JSON.stringify({ env: { SG_AGENTIC_MODEL: 'sonnet', INGOT_STYLE: 'core' } }));
+  // /ingot:settings writes INGOT_TIPS to the user settings for project-only installs too, so it is no sign of a setup here.
+  fs.writeFileSync(file, JSON.stringify({ env: { SG_AGENTIC_MODEL: 'sonnet', INGOT_TIPS: 'rare' } }));
   const r = b.setup(...args);
   check(r.status === 0 && r.stdout.includes('nothing was changed'), `setup ${args.join(' ')}: no notice where Ingot was never set up`);
   check(b.state().plugins.length === 1 && b.settings(file).env.SG_AGENTIC_MODEL === 'sonnet', `setup ${args.join(' ')}: removed things where Ingot was never set up`);
@@ -400,6 +406,17 @@ for (const [args, scope] of [[['--remove', '--user'], 'user'], [['--remove'], 'p
   b.setup('--no-tools', '--no-plugins');
   b.setup('--remove');
   check(b.settings() === null, 'setup --remove: left the settings of a --no-plugins install');
+}
+// Ingot 1 settings carry over, also the user's own ones in a per-project install.
+{
+  const b = box({ settings: { env: { INGOT_STYLE: 'core', INGOT_CATEGORY: 'content' } } });
+  const user = path.join(b.home, '.claude', 'settings.json');
+  fs.mkdirSync(path.dirname(user), { recursive: true });
+  fs.writeFileSync(user, JSON.stringify({ env: { INGOT_COACH: 'light', INGOT_STYLE: 'off', MINE: '1' } }));
+  b.setup('--no-tools');
+  const env = b.settings().env, mine = b.settings(user).env;
+  check(env.INGOT_CATEGORY === 'content' && !('INGOT_STYLE' in env) && !('INGOT_REPLIES' in env), `setup: project settings not carried over: ${JSON.stringify(env)}`);
+  check(mine.INGOT_TIPS === 'rare' && mine.INGOT_REPLIES === 'off' && mine.MINE === '1' && !('INGOT_COACH' in mine), `setup: user settings not carried over: ${JSON.stringify(mine)}`);
 }
 // After a partly failed removal, running it again finishes the job.
 {

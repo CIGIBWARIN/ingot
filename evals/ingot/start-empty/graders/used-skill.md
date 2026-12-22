@@ -1,5 +1,5 @@
 ---
 type: tool_used
 tool: Skill
-input_match: '"skill"\s*:\s*"(?:ingot:)?(start|kickoff)"'
+input_match: '"skill"\s*:\s*"(?:ingot:)?start"'
 ---

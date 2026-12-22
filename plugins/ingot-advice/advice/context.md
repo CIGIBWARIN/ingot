@@ -14,7 +14,7 @@ Everything Claude has read, said and been told in a session sits in its context 
 
 ### Keep CLAUDE.md short, and only what Claude can't find
 **Grade:** solid. **Why:** every line costs attention on every task, and compliance falls as instructions pile up (in July 2025, the best models followed only 68% of 500 simultaneous instructions). A controlled study found context files gave no reliable gain and raised cost by over 20%; LLM-generated files lowered success slightly (by 0.5 and 2% on its two benchmarks, not statistically significant), and repository overviews didn't help. What did get followed were instructions for non-standard practices. **Cost:** too little, and Claude rediscovers the same gotchas each session.
-**Do it:** keep the commands, conventions that differ from the defaults, misleading code to avoid, and anything corrected twice. Cut folder tours, architecture overviews and anything Claude would find by reading. Don't keep `/init` output unedited. The docs set 200 lines as the ceiling; Ingot aims for 60. **In Ingot:** `/ingot:specialize` and `/ingot:update`.
+**Do it:** keep the commands, conventions that differ from the defaults, misleading code to avoid, and anything corrected twice. Cut folder tours, architecture overviews and anything Claude would find by reading. Don't keep `/init` output unedited. The docs set 200 lines as the ceiling; Ingot aims for 60. **In Ingot:** `/ingot:settings tune` and `/ingot:update`.
 **Sources:** [Best practices](https://code.claude.com/docs/en/best-practices); [Memory](https://code.claude.com/docs/en/memory); Gloaguen et al. (ETH Zurich), [Evaluating AGENTS.md](https://arxiv.org/abs/2602.11988) (v3, Sep 2026, opened 2026-12-21); Jaroslawicz et al., [How many instructions can LLMs follow at once?](https://arxiv.org/abs/2507.11538) (Jul 2025, opened 2026-12-21).
 
 ### Don't shout in instructions
@@ -34,7 +34,7 @@ Everything Claude has read, said and been told in a session sits in its context 
 
 ### Load rules and procedures only when they're needed
 **Grade:** solid (official). **Why:** path-scoped rules load only when Claude touches matching files, and a skill costs only its one-line description until it's used, so a long runbook doesn't tax unrelated work. `@imports` don't save anything. **Cost:** after compaction a path-scoped rule is gone until a matching file is touched again; skill triggering depends on a good description.
-**Do it:** `.claude/rules/api.md` with `paths:`; procedures in `.claude/skills/<name>/SKILL.md` (under 500 lines), with `disable-model-invocation: true` on anything with side effects such as deploys. **In Ingot:** packs and project skills from `/ingot:specialize`; category rules load only for their category.
+**Do it:** `.claude/rules/api.md` with `paths:`; procedures in `.claude/skills/<name>/SKILL.md` (under 500 lines), with `disable-model-invocation: true` on anything with side effects such as deploys. **In Ingot:** packs and project skills from `/ingot:settings tune`; category rules load only for their category.
 **Sources:** [Best practices](https://code.claude.com/docs/en/best-practices); [Memory](https://code.claude.com/docs/en/memory); [Skills](https://code.claude.com/docs/en/skills); [Context window](https://code.claude.com/docs/en/context-window) (opened 2026-12-21); Anthropic, [Agent Skills](https://www.anthropic.com/engineering/equipping-agents-for-the-real-world-with-agent-skills) (Oct 2025).
 
 ### Keep state in files for work that spans sessions
@@ -44,5 +44,5 @@ Everything Claude has read, said and been told in a session sits in its context 
 
 ### Keep the tool list small, and prefer CLIs
 **Grade:** solid. **Why:** each connected MCP server adds tool names and instructions to context, and overlapping tools confuse tool choice. CLIs like `gh` add nothing until used, and models already know them. **Cost:** CLIs are less structured for some services.
-**Do it:** `/mcp` to switch off unused servers, `/context` to see what's loaded, `gh` or `aws` through the shell. **In Ingot:** `/ingot:specialize` turns off plugins a project doesn't use; agentic category prefers a CLI or API over a browser.
+**Do it:** `/mcp` to switch off unused servers, `/context` to see what's loaded, `gh` or `aws` through the shell. **In Ingot:** `/ingot:settings tune` turns off plugins a project doesn't use; agentic category prefers a CLI or API over a browser.
 **Sources:** [Best practices](https://code.claude.com/docs/en/best-practices); [Manage costs](https://code.claude.com/docs/en/costs); Armin Ronacher, [Agentic coding recommendations](https://lucumr.pocoo.org/2025/6/12/agentic-coding/) (Jun 2025); Simon Willison, [Designing agentic loops](https://simonwillison.net/2025/Sep/30/designing-agentic-loops/) (Sep 2025).

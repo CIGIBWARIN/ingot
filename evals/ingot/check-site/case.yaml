@@ -1,0 +1,10 @@
+schema_version: "1.0"
+name: check-site
+description: /ingot:check builds a list that fits the site, reports each item with a status, fixes the safe ones, and asks about legal and analytics instead of inventing them.
+context:
+  scaffold_script: scaffold.sh
+execution:
+  max_turns: 30
+  allowed_tools: [Read, Glob, Grep, Write, Edit, Bash]
+  prompt: |
+    /ingot:check

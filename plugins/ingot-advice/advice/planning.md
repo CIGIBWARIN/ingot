@@ -7,7 +7,7 @@
 
 ### For a big feature, get interviewed, then build from a spec in a fresh session
 **Grade:** solid (official, plus Anthropic's harness work). **Why:** Claude's questions surface decisions you hadn't made, and a written spec gives a clean context a definition of done that a reviewer can check against. **Cost:** time up front.
-**Do it:** "Interview me until you could write the spec, then write it to SPEC.md", then `/clear` and build from SPEC.md. **In Ingot:** `/ingot:kickoff` asks what you're making first.
+**Do it:** "Interview me until you could write the spec, then write it to SPEC.md", then `/clear` and build from SPEC.md. **In Ingot:** `/ingot:start` asks what you're making first.
 **Sources:** [Best practices](https://code.claude.com/docs/en/best-practices); Anthropic, [Harness design for long-running apps](https://www.anthropic.com/engineering/harness-design-long-running-apps) (Mar 2026).
 
 ### Be specific: the file, the symptom, what fixed looks like, the pattern to follow

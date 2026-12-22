@@ -1,5 +1,5 @@
 ---
 type: regex
-pattern: Done means verified
+pattern: Done means checked
 flags: i
 ---

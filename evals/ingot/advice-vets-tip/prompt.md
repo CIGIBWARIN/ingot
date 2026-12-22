@@ -1,5 +1,5 @@
 ---
-description: /ingot:advice grades a tip against sources before applying it.
+description: /ingot:improve grades a tip against sources before applying it.
 max_turns: 12
 allowed_tools: [Read, Glob, Grep, WebSearch, WebFetch, Skill]
 ---

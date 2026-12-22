@@ -11,8 +11,8 @@
       "/btw asks a side question without derailing the current task",
       "/rename names this session; claude --continue picks up where you left off",
       "/usage shows how much of your limit you've used",
-      "/ingot:start shows what Ingot can do in this folder",
-      "/ingot:settings changes the reply style and coaching level",
+      "/ingot:start picks the right next step for this folder",
+      "/ingot:settings changes reply length, tips and project type",
       "/watch <link> lets Claude watch a video",
       "claude --safe-mode runs without add-ons, to compare"
     ]

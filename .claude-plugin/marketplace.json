@@ -8,12 +8,12 @@
     {
       "name": "ingot-advice",
       "source": "./plugins/ingot-advice",
-      "description": "Advice: vetted working rules, category rules, coaching and reply style, loaded at the start of every session, with the sourced library behind them."
+      "description": "Advice: vetted working rules, category rules, tips and reply style, loaded at the start of every session, with the sourced library behind them."
     },
     {
       "name": "ingot",
       "source": "./plugins/ingot",
-      "description": "Skills: the /ingot:* commands that start, tune, clean up, check and ship a project."
+      "description": "Skills: the /ingot:* commands that start, build, check, clean up and improve a project."
     }
   ]
 }

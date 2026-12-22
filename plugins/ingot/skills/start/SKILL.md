@@ -1,48 +1,39 @@
 ---
 name: start
-description: Ingot's entry point. Routes this folder to kickoff (empty), specialize (not tuned), cleanup (messy code) or update (tuned over 30 days ago), else shows status. Use when the user says start or set up, asks what to do here, or accepts Ingot's offer.
+description: The one command to begin with. Starts a new project, sets Claude up for an existing one, or says where the work stands and what to do next. Use when the user says start, asks what to do here, "what's next?" or "where are we?", has a new idea, or accepts Ingot's offer.
+argument-hint: "[your idea, or nothing]"
 ---
 
-# Ingot start
+# Start
 
-## 1. Read the folder
+Look at the folder (ignore dotfiles), then do the first row that fits. Say which one in a few words.
 
-- **Files:** list them, ignoring dotfiles, `desktop.ini` and `Thumbs.db`.
-- **Tuning stamp:** check whether `.claude/.ingot-checked` exists (the older `.claude/.claude-setup-checked` counts too), and note its date.
-- **Instructions:** check whether `CLAUDE.md`, `.claude/CLAUDE.md` or `AGENTS.md` exists.
-
-## 2. Route
-
-| Folder state | Do |
+| Folder | Do |
 |---|---|
-| Empty | run `/ingot:kickoff` |
-| Has code that looks neglected, and the user wants it fixed (stray summary docs, dead files, failing build, no tests anywhere, secrets in code) | offer `/ingot:cleanup` (it tunes the project first if needed) |
-| No tuning stamp | run `/ingot:specialize` |
-| Stamp older than 30 days | run `/ingot:update` |
-| Otherwise | show the status below |
+| Empty, or the user brings a new idea | **New project** |
+| No `.claude/.ingot-checked` file | **Set up** |
+| Anything else | **Where things stand** |
 
-If two rows fit, ask once which the user wants, recommending the first.
+## New project
 
-## 3. Status (when nothing needs doing)
+1. **Ask once,** only for what's missing: what it is, who it's for, and the one thing the first version must do. Suggest a default for each. Work out the category (coding, content, agentic, research) yourself.
+2. **Choose the simplest setup that can do it.** Say what and why in a line, name one bigger alternative, and go on.
+3. **Make the core thing for real:** a page that opens, a script that runs, a finished draft, an answer with sources. Add tooling only when something needs it. For anything visual, follow `/ingot:build`.
+4. **Leave it ready:** git with a `.gitignore`, secrets out of the code, and the setup from `${CLAUDE_SKILL_DIR}/../settings/tune.md`. Commit as "first version".
+5. Show how to open or use it, then the next step.
 
-For the state of the work ("what's next?", what's unfinished), use `/ingot:status`. For the setup, show these in a short table:
+## Set up
 
-- **Category and settings:** the project's category, the reply style and the coaching level, as `/ingot:settings` would show them.
-- **Plugins:** which ones are enabled for this project, from `claude plugin list --json` and the project's `.claude/settings.json`.
-- **Packs:** any installed in this project.
-- **Last tuned:** the date of the stamp.
+Follow `${CLAUDE_SKILL_DIR}/../settings/tune.md`. If the project has clear problems (secrets in code, a failing build, dead files), end by offering `/ingot:cleanup`.
 
-Then list the commands, one line each:
+## Where things stand
 
-- `/ingot:status` says where the work stands and what's next
-- `/ingot:queue` works through a list of items, one at a time
-- `/ingot:specialize` re-tunes the project
-- `/ingot:workflow` optimizes how the whole project gets done, not just the code
-- `/ingot:cleanup` fixes old code
-- `/ingot:delegate` runs one task across several projects and checks each result
-- `/ingot:build-to-target` builds to a target and checks the result
-- `/ingot:launch-check` runs a website pre-launch check
-- `/ingot:advice` vets a tip or video and applies what holds up
-- `/ingot:compliance` checks legal, privacy, security, accessibility and licence gaps
-- `/ingot:settings` changes the reply style and coaching level
-- `/ingot:update` refreshes everything
+1. Run `node "${CLAUDE_SKILL_DIR}/status.mjs"`, with a folder as its argument if the user named one. It only reads.
+2. Answer in 5 lines at most, leaving out any that are empty:
+   - **Done:** finished, but not shipped
+   - **Running:** work in progress
+   - **Waiting on you:** decisions and failing checks
+   - **Next:** the one thing you recommend, and why
+3. If `.ingot-checked` is over 30 days old, add one line offering `/ingot:update`.
+
+Never guess a state: say "unknown". Don't fetch, push, commit or delete to find out, and leave uncommitted files alone.

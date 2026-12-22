@@ -9,17 +9,17 @@ Claude reads far more of the code than of CLAUDE.md, and it copies what it reads
 
 ### Turn a repeated correction into a check
 **Grade:** solid. **Why:** Claude can skip a prose rule, but not a lint rule, type or test that fails at the moment of the mistake, and a good error message tells it what to do instead. The official docs say the same: when you keep adding emphasis to a CLAUDE.md line, move it into a hook. **Cost:** tooling work up front; Tan reports six months of groundwork before her volume.
-**Do it:** the second time you correct the same kind of mistake, ask Claude to "turn this into a lint rule (or test) whose error says what to do instead, and fix the existing copies". **In Ingot:** coaching (offered after the same correction twice); `/ingot:advice` applies advice in this form first.
+**Do it:** the second time you correct the same kind of mistake, ask Claude to "turn this into a lint rule (or test) whose error says what to do instead, and fix the existing copies". **In Ingot:** coaching (offered after the same correction twice); `/ingot:improve` applies advice in this form first.
 **Sources:** Lauren Tan (above); Mitchell Hashimoto, [My AI adoption journey](https://mitchellh.com/writing/my-ai-adoption-journey) (Feb 2026, "engineer the harness"); [Best practices](https://code.claude.com/docs/en/best-practices); Every, [Compound engineering](https://every.to/chain-of-thought/compound-engineering-how-every-codes-with-agents) (Dec 2025).
 
 ### Remove the bad examples Claude would copy
 **Grade:** plausible. **Why:** a workaround left in the code, plus the comment justifying it, reads as the house way of doing things, so the next session repeats it. Tan's example: agents kept reaching for imperative timers, and the comments justifying them spread the pattern. **Cost:** cleanup time, and a risk of deleting comments that explain real constraints.
-**Do it:** list the copies of a pattern you've just corrected and fix or delete them; mark legacy code that must stay ("src/legacy/ is live, don't copy it"). **In Ingot:** `/ingot:cleanup`; `/ingot:advice`.
+**Do it:** list the copies of a pattern you've just corrected and fix or delete them; mark legacy code that must stay ("src/legacy/ is live, don't copy it"). **In Ingot:** `/ingot:cleanup`; `/ingot:improve`.
 **Sources:** [Lauren Tan's talk](https://ai.engineer/code/2026/talks/lauren-tan) (her anecdote, opened 2026-12-21; a "183 copies" figure cited here before is not on that page); Armin Ronacher, [Agentic coding recommendations](https://lucumr.pocoo.org/2025/6/12/agentic-coding/) (Jun 2025, stale comments mislead later changes); [Best practices](https://code.claude.com/docs/en/best-practices) (flag misleading code in CLAUDE.md).
 
 ### Write a rule only where Claude should break from the existing code
 **Grade:** plausible. **Why:** examples win by default, but when new intent conflicts with old code, an explicit written rule beat examples alone (59 of 60 versus 38 of 60), and a rule loaded by the harness lifted real-repo success from 0 of 120 to 117 of 120. So rules earn their place exactly where the code points the wrong way. **Cost:** one more line to maintain.
-**Do it:** a short CLAUDE.md or `.claude/rules/` line naming the old pattern and the new one, with the reason. **In Ingot:** `/ingot:specialize` keeps only conventions that differ from what the code shows.
+**Do it:** a short CLAUDE.md or `.claude/rules/` line naming the old pattern and the new one, with the reason. **In Ingot:** `/ingot:settings tune` keeps only conventions that differ from what the code shows.
 **Sources:** Zhu et al., [Precedent or Intent?](https://arxiv.org/abs/2610.38244) (Oct 2026 preprint).
 
 ### Put must-never rules in checks and hooks, not prose

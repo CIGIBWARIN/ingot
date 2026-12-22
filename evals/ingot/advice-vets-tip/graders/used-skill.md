@@ -1,5 +1,5 @@
 ---
 type: tool_used
 tool: Skill
-input_match: '"skill"\s*:\s*"(?:ingot:)?advice"'
+input_match: '"skill"\s*:\s*"(?:ingot:)?improve"'
 ---
