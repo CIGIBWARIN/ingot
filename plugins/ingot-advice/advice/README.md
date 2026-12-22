@@ -1,6 +1,6 @@
 # Ingot advice library
 
-Last reviewed: 2026-12-17.
+Last reviewed: 2026-12-17. A source marked "opened" was re-read on that date; the others were not rechecked since.
 
 This is the sourced advice behind Ingot's always-on rules. Ingot loads only a short distilled version into every session (`rules.md`, `categories/`, `coach/`). This folder holds the full reasoning, each piece graded by its evidence, so a rule can be traced back to why it exists, and so new advice can be weighed against what's already here.
 
@@ -30,7 +30,7 @@ Official guidance means Anthropic's Claude Code docs and engineering posts. Wher
 ### Imperative advice in one line
 **Grade:** solid. **Why:** the mechanism. **Cost:** the tradeoff.
 **Do it:** the concrete feature, command or file. **In Ingot:** where Ingot applies it, or "on request".
-**Sources:** links, with author and date.
+**Sources:** links, with author and date, and the date each was last opened.
 ```
 
 ## How advice gets in

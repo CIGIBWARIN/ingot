@@ -27,6 +27,11 @@ The advice repeated most often across official and independent sources: Claude c
 **Do it:** a `Stop` hook running the type check or tests (`... 1>&2 || exit 2`), or `/goal <condition>`. **In Ingot:** on request; coaching mentions `/goal`.
 **Sources:** [Best practices](https://code.claude.com/docs/en/best-practices); [Hooks guide](https://code.claude.com/docs/en/hooks-guide).
 
+### Give each deployed project a deploy skill with a check script and gotchas
+**Grade:** plausible (the gotchas advice is Anthropic's own experience; the study measured skills in general). **Why:** "deployed" and "working" differ, and a skill keeps the steps, the check and the traps already hit where the next deploy reads them. Anthropic reports that verification skills had the most measurable effect on output quality, and calls the gotchas list a skill's highest-signal part. Across 87 tasks, curated skills raised pass rates from 33.9% to 50.5%, and focused ones beat large bundles. **Cost:** one description per session, and upkeep; a check that reads a cached page passes falsely.
+**Do it:** the steps, a script that exits non-zero unless the live version equals the deployed commit, the rollback command, and a Gotchas list that grows only after a real failure. **In Ingot:** `/ingot:specialize` offers one.
+**Sources:** Anthropic, [How we use skills](https://claude.dev/blog/lessons-from-building-claude-code-how-we-use-skills/) (Jun 2026, opened 2026-12-21) and [Verification loops with skills](https://claude.com/blog/building-verification-loops-in-claude-code-with-skills) (Jul 2026, opened 2026-12-21); Li et al., [SkillsBench](https://arxiv.org/abs/2602.12670) (v4, Jun 2026, abstract opened 2026-12-21).
+
 ### Budget for verification
 **Grade:** plausible. **Why:** running apps, browsers and reviewers costs far more tokens than writing code. Teams shipping the most agent code report that most of their budget goes to checking it. Cheap checks (lint, types) catch the most per token, so lean on them first. **Cost:** none; it's a planning habit.
 **Do it:** fast static checks on every edit, browser and reviewer passes only for risky or user-facing changes. **In Ingot:** coding category runs `/code-review` only for multi-file or risky changes.
