@@ -27,7 +27,7 @@ If it is missing, draft it from the repo, show it, and ask before writing it. Ne
 3. Run the checks yourself and read the diff.
 4. Run `/code-review` on the branch, and fix the findings that are real bugs.
 5. In the same commit as the last of the work, update the queue: tick the TODO line, or put `Closes #<n>` in the message.
-6. Ship, then deploy, only as far as the block says. After a deploy, report the live check as `/ingot:launch-check` describes.
+6. Ship, then deploy, only as far as the block says. After a deploy, report PASS, FAIL or NOT CHECKED for each: the live version equals the commit, the public URL returns a known string, the service is healthy with no new log errors.
 7. Take the next item.
 
 ## 3. Stop when
