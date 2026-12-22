@@ -51,6 +51,9 @@ const markets = () => readList('marketplaces.txt').map((l) => {
 const githubSource = (repoSlug, ref) => ({ source: 'github', repo: repoSlug, ...(ref && { ref }) });
 // Marketplaces only retired plugins came from (e.g. the old claude-setup one).
 const retiredMarkets = () => [...new Set(readList('retired.txt').map((p) => p.split('@')[1]))].filter((m) => !markets().some(([name]) => name === m));
+// Settings that show this setup was here: teammates and cloud sessions get the committed file without any install record.
+const ingotIn = (settings) => settings.enabledPlugins?.['ingot@ingot'] === true ||
+  Object.keys(settings.enabledPlugins ?? {}).some((p) => p.endsWith('@claude-setup'));
 const settingsFile = (scope, cwd) => scope === 'user' ? path.join(userClaude, 'settings.json') : path.join(cwd, '.claude', 'settings.json');
 const samePath = (a, b) => isWin ? path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase() : path.resolve(a) === path.resolve(b);
 // `claude plugin list` reports every project's installs; a project-scope entry only counts for its own folder.
@@ -339,6 +342,8 @@ function setupPlugins(scopes, cwd) {
     isInstalled(installed, i.id, scope, cwd));
   // A PC-wide setup (from --user, or versions before per-project installs) is kept up to date too.
   if (!scopes.includes('user') && ingotAt('user')) scopes.push('user');
+  // Asked before anything is installed, which adds ingot@ingot to the settings.
+  const hadProject = ingotAt('project') || ingotIn(readJson(settingsFile('project', cwd)));
   const missing = (p, scope) => fail(`${p} (${scope})`, `run: claude plugin install ${p} --scope ${scope}`);
   const targets = [];
   for (const scope of scopes) {
@@ -372,12 +377,16 @@ function setupPlugins(scopes, cwd) {
   }
   const now = claudeJson('plugin', 'list');
   for (const [p, scope] of now ? targets : []) if (!isInstalled(now, p, scope, cwd)) missing(p, scope);
-  // Forget a retired marketplace once nothing installed comes from it; removing it also clears its installs in other projects.
+  // Forget a retired marketplace once nothing installed comes from it. Removing one uninstalls its plugins in every
+  // project: fine for claude-setup, which was ours, but the others are public and may be the user's own.
   for (const m of retiredMarkets()) {
-    if (!known.has(m) || !now || now.some((i) => i.id.endsWith(`@${m}`) && !readList('retired.txt').includes(i.id))) continue;
+    const ours = m === 'claude-setup';
+    if (!known.has(m) || !now || !(ours || scopes.some(ingotAt))) continue;
+    if (now.some((i) => i.id.endsWith(`@${m}`) && !(ours && readList('retired.txt').includes(i.id)))) continue;
     console.log(`Removing retired marketplace ${m}`);
     run('claude', ['plugin', 'marketplace', 'remove', m], { quiet: true });
   }
+  return hadProject;
 }
 
 // Moves a marketplace to a new pinned tag. Removing and re-adding it would uninstall its plugins in every project,
@@ -406,7 +415,7 @@ function repin(name, repoSlug, ref) {
 }
 
 // settings.json in this repo holds defaults (env, spinner tips); values already in the target file win.
-function applySettings(file, declareMarketplaces = false) {
+function applySettings(file, declareMarketplaces, hadIngot) {
   const ours = readJson(path.join(repo, 'settings.json'));
   const settings = readJson(file);
   settings.env = { ...ours.env, ...settings.env };
@@ -428,6 +437,7 @@ function applySettings(file, declareMarketplaces = false) {
       if (name !== 'claude-plugins-official') settings.extraKnownMarketplaces[name] = { source: githubSource(repoSlug, ref) };
     }
     for (const p of readList('retired.txt')) {
+      if (!hadIngot && !p.endsWith('@claude-setup')) continue;
       delete settings.enabledPlugins?.[p];
       const market = p.split('@')[1];
       if (!wanted.some(([name]) => name === market)) delete settings.extraKnownMarketplaces[market];
@@ -555,8 +565,8 @@ if (has('--remove')) {
 if (!has('--no-tools')) await installTools();
 // setupPlugins adds 'user' when a PC-wide setup already exists, so it stays current too.
 const scopes = [userMode ? 'user' : 'project'];
-if (!has('--no-plugins')) setupPlugins(scopes, cwd);
-for (const scope of scopes) applySettings(settingsFile(scope, cwd), scope === 'project' && !has('--no-plugins'));
+const hadProject = !has('--no-plugins') && setupPlugins(scopes, cwd);
+for (const scope of scopes) applySettings(settingsFile(scope, cwd), scope === 'project' && !has('--no-plugins'), hadProject);
 finish(userMode ? '\nDone. Ingot is on for every project on this PC. Open a new terminal, type claude, press Enter.'
   : '\nDone. Ingot is on for this folder. Open a new terminal here and type claude, or open this folder in the desktop app\'s Code tab.' +
     '\nIf the folder is in git, commit .claude/settings.json so teammates and cloud sessions get the same setup.');

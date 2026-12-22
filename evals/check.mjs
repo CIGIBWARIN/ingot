@@ -159,6 +159,23 @@ if (win) {
   check(!fs.existsSync(marker), 'setup: ran a program planted in the project folder');
 }
 
+// Public plugins this setup once shipped may be the user's own: without an earlier Ingot here they and their marketplaces stay.
+{
+  const own = { enabledPlugins: { 'ponytail@ponytail': true }, extraKnownMarketplaces: { ponytail: {} } };
+  const b = box({ plugins: [['ponytail@ponytail', 'user'], ['i-have-adhd@i-have-adhd', 'other']], markets: ['ponytail', 'i-have-adhd'], settings: own });
+  const r = b.setup('--no-tools');
+  check(r.status === 0, `setup: a first install failed: ${r.stdout}${r.stderr}`);
+  check(!b.calls().includes('marketplace remove'), "setup: removed the user's own marketplace");
+  check(b.settings().enabledPlugins['ponytail@ponytail'] === true && b.settings().extraKnownMarketplaces.ponytail, "setup: removed the user's own plugin from the project's settings");
+}
+// Updating an earlier Ingot still clears what it shipped.
+{
+  const b = box({ plugins: [['ingot@ingot', 'project'], ['ponytail@ponytail', 'project'], ['toolkit@claude-setup', 'other']], markets: ['ponytail', 'claude-setup'], settings: { enabledPlugins: { 'ingot@ingot': true, 'ponytail@ponytail': true } } });
+  b.setup('--no-tools');
+  check(b.calls().includes('marketplace remove ponytail') && b.calls().includes('marketplace remove claude-setup'), 'setup: kept a retired marketplace after an update');
+  check(!('ponytail@ponytail' in b.settings().enabledPlugins), 'setup: kept a retired plugin after an update');
+}
+
 fs.rmSync(root, { recursive: true, force: true });
 
 if (problems.length) {
