@@ -25,7 +25,7 @@ If two rows fit, ask once which the user wants, recommending the first.
 
 ## 3. Status (when nothing needs doing)
 
-Show these in a short table:
+For the state of the work ("what's next?", what's unfinished), use `/ingot:status`. For the setup, show these in a short table:
 
 - **Category and settings:** the project's category, the reply style and the coaching level, as `/ingot:settings` would show them.
 - **Plugins:** which ones are enabled for this project, from `claude plugin list --json` and the project's `.claude/settings.json`.
@@ -34,6 +34,8 @@ Show these in a short table:
 
 Then list the commands, one line each:
 
+- `/ingot:status` says where the work stands and what's next
+- `/ingot:queue` works through a list of items, one at a time
 - `/ingot:specialize` re-tunes the project
 - `/ingot:workflow` optimizes how the whole project gets done, not just the code
 - `/ingot:cleanup` fixes old code

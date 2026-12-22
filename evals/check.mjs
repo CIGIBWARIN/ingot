@@ -14,7 +14,7 @@ const check = (ok, what) => { if (!ok) problems.push(what); };
 const lines = (f) => fs.readFileSync(path.join(repo, f), 'utf8').split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
 
 // Syntax of every script.
-for (const f of ['setup.mjs', 'evals/run.mjs', 'evals/check.mjs', ...fs.readdirSync(hooks).map((h) => `plugins/ingot-advice/hooks/${h}`)]) {
+for (const f of ['setup.mjs', 'evals/run.mjs', 'evals/check.mjs', 'plugins/ingot/skills/status/status.mjs', ...fs.readdirSync(hooks).map((h) => `plugins/ingot-advice/hooks/${h}`)]) {
   if (!f.endsWith('.mjs')) continue;
   const r = spawnSync(process.execPath, ['--check', path.join(repo, f)], { encoding: 'utf8' });
   check(r.status === 0, `${f} has a syntax error: ${r.stderr.trim().split('\n')[0]}`);
@@ -123,6 +123,14 @@ check(!start('clear').includes('Unpushed'), 'session hook: unpushed line repeate
 git(work, 'push', '-q', 'origin', 'HEAD');
 git(work, 'fetch', '-q');
 check(!start('startup').includes('Unpushed'), 'session hook: unpushed line in a clean repo');
+// Status script: git facts for every repo under a folder, the TODO's waiting-on lines, and no writes.
+fs.writeFileSync(path.join(work, 'TODO.md'), '# Todo\n## Waiting on you\n- pick a colour\n## Later\n- not this\n');
+const status = (dir) => spawnSync(process.execPath, [path.join(repo, 'plugins', 'ingot', 'skills', 'status', 'status.mjs'), dir], { encoding: 'utf8' }).stdout;
+for (const dir of [work, root]) {
+  const s = status(dir);
+  check(/## work\nbranch: \S+\ndirty files: 1\ncommits on no remote: 0\nother worktrees: 0\nopen PRs:/.test(s), `status.mjs (${path.basename(dir)}): wrong facts: ${s}`);
+  check(s.includes('- pick a colour') && !s.includes('not this'), 'status.mjs: wrong waiting-on lines');
+}
 // Model notes: from the transcript's latest reply, once per model, again after a switch or a fresh context.
 const transcript = path.join(root, 'transcript.jsonl');
 const reply = (model) => fs.appendFileSync(transcript, JSON.stringify({ type: 'assistant', message: { model } }) + '\n');
