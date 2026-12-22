@@ -70,12 +70,14 @@ const hook = (file, args, input, env = {}) => {
 };
 for (const [surface, expect, absent] of [['cli', '`/plan <task>`', 'mode menu'], ['claude-desktop', 'mode menu', '`/plan <task>`']]) {
   for (const coach of ['light', 'full', 'extra']) {
-    const c = hook('session-rules.mjs', [], { source: 'startup' }, { CLAUDE_CODE_ENTRYPOINT: surface, INGOT_COACH: coach, INGOT_STYLE: 'core' });
+    const env = { CLAUDE_CODE_ENTRYPOINT: surface, INGOT_COACH: coach, INGOT_STYLE: 'core', INGOT_CATEGORY: 'coding,content,agentic,research' };
+    const parts = [hook('session-rules.mjs', [], { source: 'startup' }, env), hook('session-rules.mjs', ['coach'], { source: 'startup' }, env)];
+    const c = parts.join('');
     check(c.includes('## Working rules'), `session hook (${surface}, ${coach}): no working rules`);
     check(c.includes('## Coding'), `session hook (${surface}, ${coach}): a code project got no coding rules`);
     check(!/\{(cli|desktop)\}/.test(c), `session hook (${surface}, ${coach}): a {cli}/{desktop} tag was left in`);
     check(c.includes(expect) && !c.includes(absent), `session hook (${surface}, ${coach}): wrong surface's tips`);
-    check(c.length < 10000, `session hook (${surface}, ${coach}): ${c.length} chars, over Claude Code's 10,000 limit`);
+    for (const part of parts) check(part.length < 9000, `session hook (${surface}, ${coach}): one part is ${part.length} chars, too near Claude Code's 10,000 limit per hook`);
     check(!/^\[\w+\] /m.test(c) && c.includes(`Coaching is ${coach}:`) && (c.match(/Coaching is \w+:/g) ?? []).length === 1,
       `session hook (${surface}, ${coach}): not exactly this level's line`);
   }
@@ -83,12 +85,12 @@ for (const [surface, expect, absent] of [['cli', '`/plan <task>`', 'mode menu'],
 check(hook('session-rules.mjs', ['SubagentStart'], {}).includes('## Working rules'), 'subagent hook: no rules');
 // The rules name the advice library, and coaching finds the pack list in the skills plugin, both as real paths.
 for (const [what, file] of [['advice library', 'README.md'], ['pack list', '']]) {
-  const c = hook('session-rules.mjs', [], { source: 'startup' });
+  const c = hook('session-rules.mjs', what === 'pack list' ? ['coach'] : [], { source: 'startup' });
   const p = what === 'pack list' ? c.match(/`([^`]*packs\.md)`/)?.[1] : c.match(/advice library \(`([^`]+)`/)?.[1];
   check(p && fs.existsSync(path.join(p, file)), `session hook: the ${what} path is missing or doesn't exist (${p})`);
 }
-check(hook('session-rules.mjs', [], { source: 'startup' }).includes('/ingot:start'), 'session hook: no /ingot:start offer in an untuned project');
-check(!hook('session-rules.mjs', [], { source: 'clear' }).includes('/ingot:start'), 'session hook: offer repeated after /clear');
+check(hook('session-rules.mjs', ['coach'], { source: 'startup' }).includes('/ingot:start'), 'session hook: no /ingot:start offer in an untuned project');
+check(!hook('session-rules.mjs', ['coach'], { source: 'clear' }).includes('/ingot:start'), 'session hook: offer repeated after /clear');
 const docGuard = (name) => hook('doc-guard.mjs', [], { tool_input: { file_path: path.join(tmp, name) }, tool_response: { type: 'create' } });
 check(docGuard('SUMMARY.md').includes('documentation file'), 'doc-guard: no reminder for SUMMARY.md');
 check(!docGuard('notes.txt'), 'doc-guard: reminder for an ordinary file');
@@ -101,6 +103,28 @@ fs.writeFileSync(path.join(tmp, 'docs', 'STATUS.md'), '');
 check(!docGuard('docs/STATUS.md'), 'doc-guard: reminder in a docs/ folder the project maintains');
 check(!docGuard('docs/archive/2026-10-10/progress-notes.md'), 'doc-guard: reminder for an archived copy');
 check(/asked, including any files or tests it names/.test(hook('session-rules.mjs', ['SubagentStart'], {})), 'subagent rules: helpers may not write the tests they were asked for');
+// Model notes: from the transcript's latest reply, once per model, again after a switch or a fresh context.
+const transcript = path.join(root, 'transcript.jsonl');
+const reply = (model) => fs.appendFileSync(transcript, JSON.stringify({ type: 'assistant', message: { model } }) + '\n');
+const sid = `check-${process.pid}`;
+const notes = (env) => hook('model-notes.mjs', [], { session_id: sid, transcript_path: transcript }, { ANTHROPIC_MODEL: '', ...env });
+check(notes({ ANTHROPIC_MODEL: 'claude-fable-5-2' }).includes('## On Fable 5.2'), 'model notes: none from the configured model on the first prompt');
+check(!notes({ ANTHROPIC_MODEL: 'claude-fable-5-2' }), 'model notes: repeated for the same model');
+reply('claude-opus-5-5');
+check(notes().includes('## On Opus 5.5'), 'model notes: none after switching to Opus');
+reply('<synthetic>');
+check(!notes(), 'model notes: a synthetic entry counted as a model switch');
+hook('session-rules.mjs', [], { source: 'compact', session_id: sid });
+check(notes().includes('## On Opus 5.5'), 'model notes: not added again after /compact');
+reply('claude-haiku-5-5');
+check(!notes(), 'model notes: notes for a model that has none');
+const sid2 = `${sid}-b`, notes2 = () => hook('model-notes.mjs', [], { session_id: sid2, transcript_path: path.join(root, 'none.jsonl') }, { ANTHROPIC_MODEL: '' });
+const first = notes2();
+check(first.includes('## On Fable 5.2') && first.includes('## On Opus 5.5') && first.includes('model you are'), 'model notes: an unknown model did not get every labeled section');
+fs.writeFileSync(path.join(root, 'none.jsonl'), JSON.stringify({ message: { model: 'claude-opus-5-5' } }) + '\n');
+check(!notes2(), 'model notes: repeated once the model became known after the all-models notes');
+fs.rmSync(path.join(os.tmpdir(), `ingot-model-${sid2}`), { force: true });
+fs.rmSync(path.join(os.tmpdir(), `ingot-model-${sid}`), { force: true });
 fs.rmSync(root, { recursive: true, force: true });
 
 if (problems.length) {
