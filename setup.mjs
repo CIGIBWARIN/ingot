@@ -30,6 +30,8 @@ const localBin = path.join(os.homedir(), '.local', 'bin');
 const localYtDlp = path.join(localBin, 'yt-dlp');
 // Claude Code's native installer (on every OS) and our yt-dlp land in ~/.local/bin, which may not be on PATH yet.
 process.env.PATH = `${localBin}${path.delimiter}${process.env.PATH}`;
+// run() goes through cmd.exe, which would otherwise start a claude.cmd or powershell.cmd planted in the project folder.
+if (isWin) process.env.NoDefaultCurrentDirectoryInExePath = '1';
 
 // Everything that didn't work, as item -> how to fix it; printed together at the end.
 const failures = new Map();
@@ -51,6 +53,9 @@ const githubSource = (repoSlug, ref) => ({ source: 'github', repo: repoSlug, ...
 const OURS = ['ingot@ingot', 'ingot-advice@ingot'];
 // Marketplaces only retired plugins came from (e.g. the old claude-setup one).
 const retiredMarkets = () => [...new Set(readList('retired.txt').map((p) => p.split('@')[1]))].filter((m) => !markets().some(([name]) => name === m));
+// Settings that show this setup was here: teammates and cloud sessions get the committed file without any install record.
+const ingotIn = (settings) => OURS.some((p) => settings.enabledPlugins?.[p] === true) ||
+  Object.keys(settings.enabledPlugins ?? {}).some((p) => p.endsWith('@claude-setup'));
 const settingsFile = (scope, cwd) => scope === 'user' ? path.join(userClaude, 'settings.json') : path.join(cwd, '.claude', 'settings.json');
 const samePath = (a, b) => isWin ? path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase() : path.resolve(a) === path.resolve(b);
 // `claude plugin list` reports every project's installs; a project-scope entry only counts for its own folder.
@@ -59,8 +64,8 @@ const isInstalled = (list, p, scope, cwd) => list.some((i) => i.id === p && i.sc
 
 // shell:true so Windows .cmd shims (npm, claude) resolve; arguments are fixed strings from this repo or quoted paths.
 function run(cmd, cmdArgs, opts = {}) {
-  const r = spawnSync([cmd, ...cmdArgs].join(' '), { shell: true, stdio: opts.quiet ? 'pipe' : 'inherit', encoding: 'utf8', cwd: opts.cwd, maxBuffer: 1 << 26 });
-  return { ok: r.status === 0, out: (r.stdout || '').trim(), code: r.status };
+  const r = spawnSync([cmd, ...cmdArgs].join(' '), { shell: true, stdio: opts.quiet ? 'pipe' : 'inherit', encoding: opts.encoding ?? 'utf8', cwd: opts.cwd, maxBuffer: 1 << 26 });
+  return { ok: r.status === 0, out: (r.stdout || '').trim(), err: r.stderr || '', code: r.status };
 }
 
 // `claude ... --json` may print a notice before the JSON; anything unreadable is reported, not guessed at.
@@ -241,6 +246,18 @@ function updateYtDlp(hasWinget) {
   }
 }
 
+// The user config yt-dlp loads now: its path, null if it has one we can't name, undefined if it has none.
+function loadedYtDlpConfig(usual) {
+  // The path comes in the PC's code page on Windows and in UTF-8 elsewhere, so take the bytes and try both.
+  const line = run('yt-dlp', ['-v'], { quiet: true, encoding: 'latin1' }).err.match(/^\[debug\] User config "(.*)": \[/m);
+  if (!line) return undefined;
+  const named = [Buffer.from(line[1], 'latin1').toString('utf8'), line[1]].find((f) => fs.existsSync(f));
+  if (named) return named;
+  // yt-dlp drops characters the code page lacks (a user folder named 日本); the end of the path still tells the usual file.
+  const end = usual.split(path.sep).slice(-3).join(path.sep);
+  return line[1].endsWith(end) && fs.existsSync(usual) ? usual : null;
+}
+
 async function installTools() {
   const mac = process.platform === 'darwin', linux = process.platform === 'linux';
   const hasWinget = isWin && onPath('winget'), hasBrew = mac && onPath('brew');
@@ -292,15 +309,22 @@ async function installTools() {
     fail('yt-dlp', isWin ? viaWinget('yt-dlp.yt-dlp') : `download it from https://github.com/yt-dlp/yt-dlp/releases/latest to ${localYtDlp}`);
   }
   // yt-dlp needs a JavaScript runtime for some sites (YouTube). Point it at the Node we already have instead of adding Deno.
-  const ytConf = isWin ? path.join(process.env.APPDATA ?? '', 'yt-dlp', 'config.txt') : path.join(os.homedir(), '.config', 'yt-dlp', 'config');
-  const conf = fs.existsSync(ytConf) ? fs.readFileSync(ytConf, 'utf8') : '';
+  // It reads only the first user config it finds, so add to the one it already loads: a new file could hide that one.
+  const usual = isWin ? path.join(process.env.APPDATA ?? '', 'yt-dlp', 'config.txt') : path.join(os.homedir(), '.config', 'yt-dlp', 'config');
+  const loaded = loadedYtDlpConfig(usual);
+  const ytConf = loaded ?? usual;
+  // latin1 keeps the user's bytes as they are.
+  const conf = loaded !== null && fs.existsSync(ytConf) ? fs.readFileSync(ytConf, 'latin1') : '';
   const knowsJs = run('yt-dlp', ['--help'], { quiet: true }).out.includes('--js-runtimes');
-  if (knowsJs && !conf.includes('--js-runtimes')) {
+  // PowerShell 5 writes UTF-16, which appended bytes would garble.
+  if (loaded === null || /^(\xff\xfe|\xfe\xff)/.test(conf)) {
+    console.log('Left your yt-dlp config as it is. For YouTube, add this line to it: --js-runtimes node');
+  } else if (knowsJs && !conf.includes('--js-runtimes')) {
     fs.mkdirSync(path.dirname(ytConf), { recursive: true });
     fs.appendFileSync(ytConf, `${conf && !conf.endsWith('\n') ? '\n' : ''}--js-runtimes node\n`);
   } else if (!knowsJs && conf.includes('--js-runtimes node\n')) {
     // An older yt-dlp rejects its whole config over an unknown option, so drop the line an earlier run added.
-    fs.writeFileSync(ytConf, conf.replace('--js-runtimes node\n', ''));
+    fs.writeFileSync(ytConf, conf.replace('--js-runtimes node\n', ''), 'latin1');
   }
   const binFor = { pyright: 'pyright', 'typescript-language-server': 'typescript-language-server', typescript: 'tsc' };
   const missingLs = () => readList('npm-globals.txt').filter((p) => !onPath(binFor[p] ?? p));
@@ -339,6 +363,8 @@ function setupPlugins(scopes, cwd) {
     isInstalled(installed, i.id, scope, cwd));
   // A PC-wide setup (from --user, or versions before per-project installs) is kept up to date too.
   if (!scopes.includes('user') && ingotAt('user')) scopes.push('user');
+  // Asked before anything is installed, which adds ingot@ingot to the settings.
+  const hadProject = scopes.includes('project') && (ingotAt('project') || ingotIn(readJson(settingsFile('project', cwd))));
   const missing = (p, scope) => fail(`${p} (${scope})`, `run: claude plugin install ${p} --scope ${scope}`);
   const targets = [];
   for (const scope of scopes) {
@@ -373,12 +399,16 @@ function setupPlugins(scopes, cwd) {
   }
   const now = claudeJson('plugin', 'list');
   for (const [p, scope] of now ? targets : []) if (!isInstalled(now, p, scope, cwd)) missing(p, scope);
-  // Forget a retired marketplace once nothing installed comes from it; removing it also clears its installs in other projects.
+  // Forget a retired marketplace once nothing installed comes from it. Removing one uninstalls its plugins in every
+  // project: fine for claude-setup, which was ours, but the others are public and may be the user's own.
   for (const m of retiredMarkets()) {
-    if (!known.has(m) || !now || now.some((i) => i.id.endsWith(`@${m}`) && !readList('retired.txt').includes(i.id))) continue;
+    const ours = m === 'claude-setup';
+    if (!known.has(m) || !now || !(ours || scopes.some(ingotAt))) continue;
+    if (now.some((i) => i.id.endsWith(`@${m}`) && !(ours && readList('retired.txt').includes(i.id)))) continue;
     console.log(`Removing retired marketplace ${m}`);
     run('claude', ['plugin', 'marketplace', 'remove', m], { quiet: true });
   }
+  return hadProject;
 }
 
 // Moves a marketplace to a new pinned tag. Removing and re-adding it would uninstall its plugins in every project,
@@ -407,7 +437,7 @@ function repin(name, repoSlug, ref) {
 }
 
 // settings.json in this repo holds defaults (env, spinner tips); values already in the target file win.
-function applySettings(file, declareMarketplaces = false) {
+function applySettings(file, declareMarketplaces, hadIngot) {
   const ours = readJson(path.join(repo, 'settings.json'));
   const settings = readJson(file);
   settings.env = { ...ours.env, ...settings.env };
@@ -429,6 +459,7 @@ function applySettings(file, declareMarketplaces = false) {
       if (name !== 'claude-plugins-official') settings.extraKnownMarketplaces[name] = { source: githubSource(repoSlug, ref) };
     }
     for (const p of readList('retired.txt')) {
+      if (!hadIngot && !p.endsWith('@claude-setup')) continue;
       delete settings.enabledPlugins?.[p];
       const market = p.split('@')[1];
       if (!wanted.some(([name]) => name === market)) delete settings.extraKnownMarketplaces[market];
@@ -438,42 +469,59 @@ function applySettings(file, declareMarketplaces = false) {
 }
 
 // --remove: turn this setup off for this project (or with --user, for the whole PC). Shared tools stay installed.
-// Returns whether Ingot stays on here through a PC-wide setup.
+// Returns whether Ingot stays on here through a PC-wide setup, or null when there was nothing to remove.
 function remove(scope, cwd) {
-  let pcWide = false;
-  if (onPath('claude')) {
-    const installed = claudeJson('plugin', 'list') ?? [];
-    for (const p of readList('plugins.txt')) {
-      if (isInstalled(installed, p, scope, cwd) && !run('claude', ['plugin', 'uninstall', p, '--scope', scope], { quiet: true, cwd }).ok) {
+  const file = settingsFile(scope, cwd);
+  const settings = readJson(file);
+  const hasClaude = onPath('claude');
+  const installed = hasClaude ? claudeJson('plugin', 'list') ?? [] : [];
+  const pcWide = scope === 'project' && OURS.some((p) => isInstalled(installed, p, 'user', cwd));
+  // The other plugins and env values are common ones: without a sign of Ingot at this scope, they are the user's.
+  // INGOT_* values are no sign: /ingot:settings and /ingot:specialize write them where Ingot runs from the other scope.
+  const setUp = installed.some((i) => (OURS.includes(i.id) || i.id.endsWith('@claude-setup')) && isInstalled(installed, i.id, scope, cwd)) ||
+    ingotIn(settings) || settings.spinnerTipsOverride?.tips?.some((t) => /^\/(toolkit|ingot):/.test(t));
+  // With Ingot also on PC-wide, switch it off here explicitly; the other plugins stay as the PC-wide setup has them.
+  const switchOff = (s) => { if (pcWide) for (const p of OURS) (s.enabledPlugins ??= {})[p] = false; };
+  if (!setUp) {
+    if (!pcWide) return null;
+    switchOff(settings);
+    writeJson(file, settings);
+    return true;
+  }
+  if (hasClaude) {
+    // Ingot goes last and stays if anything else fails: it is what lets a second --remove run finish the job.
+    let stuck = false;
+    for (const p of readList('plugins.txt').sort((a, b) => (a === 'ingot@ingot') - (b === 'ingot@ingot'))) {
+      if (!isInstalled(installed, p, scope, cwd)) continue;
+      if ((p === 'ingot@ingot' && stuck) || !run('claude', ['plugin', 'uninstall', p, '--scope', scope], { quiet: true, cwd }).ok) {
+        stuck = true;
         fail(p, `run: claude plugin uninstall ${p} --scope ${scope}`);
       }
     }
-    pcWide = scope === 'project' && OURS.some((p) => isInstalled(installed, p, 'user', cwd));
     // Machine-wide removal also forgets the third-party marketplaces this setup added, unless a project still uses them
     // (removing a marketplace uninstalls its plugins in every project).
     const known = scope === 'user' ? new Set((claudeJson('plugin', 'marketplace', 'list') ?? []).map((m) => m.name)) : new Set();
     for (const [name] of markets()) {
-      if (name === 'claude-plugins-official' || !known.has(name)) continue;
+      if (name === 'claude-plugins-official' || !known.has(name) || (name === 'ingot' && stuck)) continue;
       if (installed.some((i) => i.scope === 'project' && i.id.endsWith(`@${name}`))) continue;
       if (!run('claude', ['plugin', 'marketplace', 'remove', name], { quiet: true }).ok) fail(`marketplace ${name}`, `run: claude plugin marketplace remove ${name}`);
     }
   }
   // Left behind by versions that shipped i-have-adhd.
   if (scope === 'user') fs.rmSync(adhdFlag, { force: true });
-  const file = settingsFile(scope, cwd);
   if (!fs.existsSync(file) && !pcWide) return false;
-  const settings = readJson(file);
+  // Read again: claude has rewritten the file while uninstalling.
+  const left = readJson(file);
   if (unreadable.has(file)) return false;
   const ours = readJson(path.join(repo, 'settings.json'));
-  for (const p of readList('plugins.txt')) delete settings.enabledPlugins?.[p];
-  // With Ingot also on PC-wide, switch it off here explicitly; the other plugins stay as the PC-wide setup has them.
-  if (pcWide) for (const p of OURS) (settings.enabledPlugins ??= {})[p] = false;
-  for (const [name] of markets()) delete settings.extraKnownMarketplaces?.[name];
-  for (const k of Object.keys(settings.env ?? {})) if (k in (ours.env ?? {}) || /^(INGOT|CLAUDE_SETUP)_/.test(k)) delete settings.env[k];
-  if (JSON.stringify(settings.spinnerTipsOverride) === JSON.stringify(ours.spinnerTipsOverride)) delete settings.spinnerTipsOverride;
-  for (const k of ['enabledPlugins', 'extraKnownMarketplaces', 'env']) if (settings[k] && !Object.keys(settings[k]).length) delete settings[k];
-  if (scope !== 'user' && !Object.keys(settings).length) fs.rmSync(file);
-  else writeJson(file, settings);
+  for (const p of readList('plugins.txt')) delete left.enabledPlugins?.[p];
+  switchOff(left);
+  for (const [name] of markets()) delete left.extraKnownMarketplaces?.[name];
+  for (const [k, v] of Object.entries(left.env ?? {})) if (v === ours.env?.[k] || /^(INGOT|CLAUDE_SETUP)_/.test(k)) delete left.env[k];
+  if (JSON.stringify(left.spinnerTipsOverride) === JSON.stringify(ours.spinnerTipsOverride)) delete left.spinnerTipsOverride;
+  for (const k of ['enabledPlugins', 'extraKnownMarketplaces', 'env']) if (left[k] && !Object.keys(left[k]).length) delete left[k];
+  if (scope !== 'user' && !Object.keys(left).length) fs.rmSync(file);
+  else writeJson(file, left);
   return pcWide;
 }
 
@@ -550,14 +598,14 @@ if (!userMode && notAProject(cwd)) {
 }
 if (has('--remove')) {
   const stillOn = remove(userMode ? 'user' : 'project', cwd);
-  finish(`Removed Ingot from ${userMode ? 'every project on this PC' : 'this project'}. Shared tools (Node, Python, Git, ffmpeg, yt-dlp, language servers) were left installed.` +
+  finish(stillOn === null ? `Ingot isn't set up ${userMode ? 'for the whole PC' : 'in this project'}, so nothing was changed.` : `Removed Ingot from ${userMode ? 'every project on this PC' : 'this project'}. Shared tools (Node, Python, Git, ffmpeg, yt-dlp, language servers) were left installed.` +
     (stillOn ? '\nIngot stays on for your other projects (it was also set up for the whole PC). To turn that off too, run this again with --remove --user.' : ''), 'Not removed:');
 }
 if (!has('--no-tools')) await installTools();
 // setupPlugins adds 'user' when a PC-wide setup already exists, so it stays current too.
 const scopes = [userMode ? 'user' : 'project'];
-if (!has('--no-plugins')) setupPlugins(scopes, cwd);
-for (const scope of scopes) applySettings(settingsFile(scope, cwd), scope === 'project' && !has('--no-plugins'));
+const hadProject = !has('--no-plugins') && setupPlugins(scopes, cwd);
+for (const scope of scopes) applySettings(settingsFile(scope, cwd), scope === 'project' && !has('--no-plugins'), hadProject);
 finish(userMode ? '\nDone. Ingot is on for every project on this PC. Open a new terminal, type claude, press Enter.'
   : '\nDone. Ingot is on for this folder. Open a new terminal here and type claude, or open this folder in the desktop app\'s Code tab.' +
     '\nIf the folder is in git, commit .claude/settings.json so teammates and cloud sessions get the same setup.');

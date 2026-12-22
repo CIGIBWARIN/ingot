@@ -16,7 +16,7 @@ Use the most concrete thing available:
 - **Documents and content:** an example of the target format and voice.
 - **Performance:** a number, such as 60 fps or under 200 ms.
 
-Write the target down in 3 to 6 lines. If it's only a guess, ask once.
+Write the target down in 3 to 6 lines, in the task list or a scratch file next to the reference images, so a compaction can't blur it. If it's only a guess, ask once.
 
 ## 2. Build the smallest version that runs end to end
 

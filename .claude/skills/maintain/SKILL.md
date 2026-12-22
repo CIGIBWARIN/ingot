@@ -19,7 +19,7 @@ Prefer the built-in. Checked against the [commands reference](https://code.claud
 | See it work | `/run`, `/verify` | `/ingot:build-to-target` for a fixed target |
 | Repeat or schedule | `/loop`, `/schedule`, `/goal` | nothing |
 | Parallel work | subagents, worktrees (`claude -w`), `/batch` | briefs and result checks (`/ingot:delegate`), a list one at a time (`/ingot:queue`) |
-| Memory and long sessions | auto memory, `/compact`, `/resume`, `/rewind` | rules re-added after compaction |
+| Memory and long sessions | auto memory, `/compact`, `/resume`, `/rewind` | what a summary must keep, and rules plus repo state re-added after it |
 | Setup health | `/doctor`, `/context`, `/usage`, `/insights`, `/hooks`, `/skills` | the spring-clean in `/ingot:update` |
 | Permission prompts | permission rules, auto mode, `/fewer-permission-prompts` | the guard hook, for commands inside chains and `ssh` |
 | Project instructions | `/init` | a shorter CLAUDE.md (`/ingot:specialize`) |
@@ -32,7 +32,7 @@ Prefer the built-in. Checked against the [commands reference](https://code.claud
    - Flag new network calls, account requirements or paid tiers.
    - Recommend keeping, bumping the pin or dropping each one.
    - **Before moving a pin,** run `node evals/run.mjs <marketplace> --ref <new tag>`. Bump the tag in `marketplaces.txt` only if it passes, and say what changed in the scores.
-   - **Cases that need a shell** (`claude-video`, `ingot/verify-before-done`) can't run on native Windows. On this PC, run them in the signed-in WSL sandbox: `wsl -d ingot-evals -- bash -lc "cd ~/ingot && git pull -q && node evals/run.mjs claude-video"`.
+   - **Cases that need a shell** (`claude-video`, and the `ingot` cases with a `scaffold_script` or a shell tool, which `evals/run.mjs` lists as skipped) can't run on native Windows. On this PC, run them in the signed-in WSL sandbox: `wsl -d ingot-evals -- bash -lc "cd ~/ingot && git pull -q && node evals/run.mjs claude-video ingot"`.
 2. **ECC upstream:** compare `plugins/ingot/ecc-commit.txt` against `affaan-m/ECC` HEAD for `silent-failure-hunter.md`.
    - Port only real fixes.
    - Update `ecc-commit.txt` if you do.

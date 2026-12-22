@@ -43,4 +43,4 @@ If it is missing, draft it from the repo, show it, and ask before writing it. Ne
 - One line per item: shipped, waiting (branch or PR), or stopped and why.
 - All open questions in one batch, each with your recommended answer.
 
-The state lives in git and the queue, so a new session can carry on from them. Don't write a handoff or progress file.
+The state lives in git and the queue, so a new session, or this one after a compaction, can carry on from them: look at the open branches and pull requests before taking the next item, so none is started twice. Don't write a handoff or progress file.

@@ -46,7 +46,7 @@ For each fix, say what it costs (setup time, context, accounts, money) and how y
 
 ## 5. Agree, then apply one at a time
 
-Show at most 5 changes in a table: change, why (evidence), effort, how to check. Apply only the ones the user approves, one at a time, and run each once to verify it. Never change shared systems, accounts or other people's processes without an explicit yes. Add a short "Workflow" section to CLAUDE.md naming what changed and how to use it.
+Show at most 5 changes in a table: change, why (evidence), effort, how to check. Put the ones the user approves in the task list, so they survive a compaction. Apply only those, one at a time, and run each once to verify it. Never change shared systems, accounts or other people's processes without an explicit yes. Add a short "Workflow" section to CLAUDE.md naming what changed and how to use it.
 
 ## 6. Report
 
