@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { incomplete } from './complete.mjs';
 
 const repo = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const hooks = path.join(repo, 'plugins', 'ingot-advice', 'hooks');
@@ -14,10 +15,17 @@ const check = (ok, what) => { if (!ok) problems.push(what); };
 const lines = (f) => fs.readFileSync(path.join(repo, f), 'utf8').split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
 
 // Syntax of every script.
-for (const f of ['setup.mjs', 'evals/run.mjs', 'evals/check.mjs', 'plugins/ingot/skills/status/status.mjs', ...fs.readdirSync(hooks).map((h) => `plugins/ingot-advice/hooks/${h}`)]) {
+for (const f of ['setup.mjs', 'evals/run.mjs', 'evals/complete.mjs', 'evals/check.mjs', 'plugins/ingot/skills/status/status.mjs', ...fs.readdirSync(hooks).map((h) => `plugins/ingot-advice/hooks/${h}`)]) {
   if (!f.endsWith('.mjs')) continue;
   const r = spawnSync(process.execPath, ['--check', path.join(repo, f)], { encoding: 'utf8' });
   check(r.status === 0, `${f} has a syntax error: ${r.stderr.trim().split('\n')[0]}`);
+}
+
+// An eval result only counts when every run finished: a partial or auth-failed one must not replace the last complete one.
+const evalRun = (over) => ({ cases: [{ arms: { with: [{ error: null, graders: [{}], ...over }] } }] });
+check(!incomplete(evalRun({})) && !incomplete(evalRun({ error: 'timed out after 300s' })), 'evals: a finished result counted as incomplete');
+for (const bad of [undefined, { ...evalRun({}), partial: true, partialReason: 'auth_failed' }, evalRun({ error: 'exit 1: Not logged in' }), evalRun({ error: 'usage limit reached', graders: [] })]) {
+  check(incomplete(bad), `evals: counted as complete: ${JSON.stringify(bad)}`);
 }
 
 // JSON files Claude Code or the installer read.
