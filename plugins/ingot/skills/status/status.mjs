@@ -51,7 +51,7 @@ async function report(dir) {
     let prs = null;
     try { prs = JSON.parse(json); } catch {}
     if (!prs) out.push('open PRs: PR state unknown (gh failed)');
-    else out.push(`open PRs: ${prs.length}`, ...prs.map((p) => `  #${p.number} ${p.title}${p.isDraft ? ' (draft)' : ''}: ${checks(p.statusCheckRollup)}`));
+    else out.push(`open PRs: ${prs.length}${prs.length === 10 ? ' or more' : ''}`, ...prs.map((p) => `  #${p.number} ${p.title}${p.isDraft ? ' (draft)' : ''}: ${checks(p.statusCheckRollup)}`));
   }
   return [...out, ...waiting(dir)].join('\n');
 }
