@@ -183,6 +183,14 @@ if (win) {
   check(!('ponytail@ponytail' in b.settings().enabledPlugins), 'setup: kept a retired plugin after an update');
 }
 
+// A PC-wide install has nothing to do with the settings of the project it happens to run in.
+{
+  const b = box({ settings: {} });
+  fs.writeFileSync(path.join(b.project, '.claude', 'settings.json'), '{ broken');
+  const r = b.setup('--no-tools', '--user');
+  check(r.status === 0, `setup --user: failed over a project's unreadable settings: ${r.stdout}${r.stderr}`);
+}
+
 // --remove takes back what Ingot set, not the user's own values or plugins.
 {
   const b = box({ settings: { env: { SG_AGENTIC_MODEL: 'opus' } } });

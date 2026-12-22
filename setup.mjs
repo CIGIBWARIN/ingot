@@ -357,7 +357,7 @@ function setupPlugins(scopes, cwd) {
   // A PC-wide setup (from --user, or versions before per-project installs) is kept up to date too.
   if (!scopes.includes('user') && ingotAt('user')) scopes.push('user');
   // Asked before anything is installed, which adds ingot@ingot to the settings.
-  const hadProject = ingotAt('project') || ingotIn(readJson(settingsFile('project', cwd)));
+  const hadProject = scopes.includes('project') && (ingotAt('project') || ingotIn(readJson(settingsFile('project', cwd))));
   const missing = (p, scope) => fail(`${p} (${scope})`, `run: claude plugin install ${p} --scope ${scope}`);
   const targets = [];
   for (const scope of scopes) {
