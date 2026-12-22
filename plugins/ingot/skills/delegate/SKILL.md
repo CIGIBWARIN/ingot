@@ -47,6 +47,10 @@ A report is a claim, not proof. For each job:
 3. Confirm it stayed inside its brief: right folder, its own branch, nothing off limits touched, nothing pushed.
 4. If it failed or drifted, send it one follow-up with the exact problem, or fix it yourself. After a second failure, mark it failed and move on.
 
+## Second opinion (irreversible choices only)
+
+For a choice that can't be undone, such as data design, hosting or a destructive migration: write down your own answer first, then give one fresh helper only the question and the constraints, and ask it to argue against the obvious choice. Report the decision, the strongest objection and what would change your mind. One round. Agreement isn't proof, so run a real test when one exists.
+
 ## 6. Report
 
 One line per target: ✅ done and verified (with the check you ran), ⚠️ done but not verified (and why), or ❌ failed (and why). Then say where each piece is (branch, folder, restore copy) and list what needs the user: merges, pushes, deploys, or decisions. Do none of those without an explicit yes.

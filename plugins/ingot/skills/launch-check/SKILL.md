@@ -51,6 +51,16 @@ Each item here needs the user's input. Ask, don't invent.
 ## Going live
 If the site isn't online yet and it's static (plain HTML, or a framework's static build), offer GitHub Pages: it's free and needs only a GitHub account. Turn it on with the official Pages workflow (`gh api -X POST repos/<owner>/<repo>/pages -f build_type=workflow`, plus a workflow that builds and uploads the site). A private repo needs a paid GitHub plan for Pages, so say so before making a repo public.
 
+## After a deploy
+
+Report these three lines, each **PASS**, **FAIL** or **NOT CHECKED**, with what you ran:
+
+1. The live version equals the commit just deployed.
+2. The public URL returns a known string.
+3. The service is healthy, with no new errors in its logs.
+
+A local test passing answers none of them. Name the rollback command before deploying.
+
 ## Report
 
 Give one line per item: ✅ already done, 🔧 fixed (and how you verified it), ⏭ skipped (and why), or ❓ needs a decision. List the decisions at the end.
