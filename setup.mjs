@@ -447,42 +447,59 @@ function applySettings(file, declareMarketplaces, hadIngot) {
 }
 
 // --remove: turn this setup off for this project (or with --user, for the whole PC). Shared tools stay installed.
-// Returns whether Ingot stays on here through a PC-wide setup.
+// Returns whether Ingot stays on here through a PC-wide setup, or null when there was nothing to remove.
 function remove(scope, cwd) {
-  let pcWide = false;
-  if (onPath('claude')) {
-    const installed = claudeJson('plugin', 'list') ?? [];
-    for (const p of readList('plugins.txt')) {
-      if (isInstalled(installed, p, scope, cwd) && !run('claude', ['plugin', 'uninstall', p, '--scope', scope], { quiet: true, cwd }).ok) {
+  const file = settingsFile(scope, cwd);
+  const settings = readJson(file);
+  const hasClaude = onPath('claude');
+  const installed = hasClaude ? claudeJson('plugin', 'list') ?? [] : [];
+  const pcWide = scope === 'project' && isInstalled(installed, 'ingot@ingot', 'user', cwd);
+  // The other plugins and env values are common ones: without a sign of Ingot at this scope, they are the user's.
+  const setUp = installed.some((i) => (i.id === 'ingot@ingot' || i.id.endsWith('@claude-setup')) && isInstalled(installed, i.id, scope, cwd)) ||
+    ingotIn(settings) || settings.spinnerTipsOverride?.tips?.some((t) => /^\/(toolkit|ingot):/.test(t)) ||
+    Object.keys(settings.env ?? {}).some((k) => /^(INGOT|CLAUDE_SETUP)_/.test(k));
+  // With Ingot also on PC-wide, switch it off here explicitly; the other plugins stay as the PC-wide setup has them.
+  const switchOff = (s) => { if (pcWide) (s.enabledPlugins ??= {})['ingot@ingot'] = false; };
+  if (!setUp) {
+    if (!pcWide) return null;
+    switchOff(settings);
+    writeJson(file, settings);
+    return true;
+  }
+  if (hasClaude) {
+    // Ingot goes last and stays if anything else fails: it is what lets a second --remove run finish the job.
+    let stuck = false;
+    for (const p of readList('plugins.txt').sort((a, b) => (a === 'ingot@ingot') - (b === 'ingot@ingot'))) {
+      if (!isInstalled(installed, p, scope, cwd)) continue;
+      if ((p === 'ingot@ingot' && stuck) || !run('claude', ['plugin', 'uninstall', p, '--scope', scope], { quiet: true, cwd }).ok) {
+        stuck = true;
         fail(p, `run: claude plugin uninstall ${p} --scope ${scope}`);
       }
     }
-    pcWide = scope === 'project' && isInstalled(installed, 'ingot@ingot', 'user', cwd);
     // Machine-wide removal also forgets the third-party marketplaces this setup added, unless a project still uses them
     // (removing a marketplace uninstalls its plugins in every project).
     const known = scope === 'user' ? new Set((claudeJson('plugin', 'marketplace', 'list') ?? []).map((m) => m.name)) : new Set();
     for (const [name] of markets()) {
-      if (name === 'claude-plugins-official' || !known.has(name)) continue;
+      if (name === 'claude-plugins-official' || !known.has(name) || (name === 'ingot' && stuck)) continue;
       if (installed.some((i) => i.scope === 'project' && i.id.endsWith(`@${name}`))) continue;
       if (!run('claude', ['plugin', 'marketplace', 'remove', name], { quiet: true }).ok) fail(`marketplace ${name}`, `run: claude plugin marketplace remove ${name}`);
     }
   }
   // Left behind by versions that shipped i-have-adhd.
   if (scope === 'user') fs.rmSync(adhdFlag, { force: true });
-  const file = settingsFile(scope, cwd);
   if (!fs.existsSync(file) && !pcWide) return false;
-  const settings = readJson(file);
+  // Read again: claude has rewritten the file while uninstalling.
+  const left = readJson(file);
   if (unreadable.has(file)) return false;
   const ours = readJson(path.join(repo, 'settings.json'));
-  for (const p of readList('plugins.txt')) delete settings.enabledPlugins?.[p];
-  // With Ingot also on PC-wide, switch it off here explicitly; the other plugins stay as the PC-wide setup has them.
-  if (pcWide) (settings.enabledPlugins ??= {})['ingot@ingot'] = false;
-  for (const [name] of markets()) delete settings.extraKnownMarketplaces?.[name];
-  for (const k of Object.keys(settings.env ?? {})) if (k in (ours.env ?? {}) || /^(INGOT|CLAUDE_SETUP)_/.test(k)) delete settings.env[k];
-  if (JSON.stringify(settings.spinnerTipsOverride) === JSON.stringify(ours.spinnerTipsOverride)) delete settings.spinnerTipsOverride;
-  for (const k of ['enabledPlugins', 'extraKnownMarketplaces', 'env']) if (settings[k] && !Object.keys(settings[k]).length) delete settings[k];
-  if (scope !== 'user' && !Object.keys(settings).length) fs.rmSync(file);
-  else writeJson(file, settings);
+  for (const p of readList('plugins.txt')) delete left.enabledPlugins?.[p];
+  switchOff(left);
+  for (const [name] of markets()) delete left.extraKnownMarketplaces?.[name];
+  for (const [k, v] of Object.entries(left.env ?? {})) if (v === ours.env?.[k] || /^(INGOT|CLAUDE_SETUP)_/.test(k)) delete left.env[k];
+  if (JSON.stringify(left.spinnerTipsOverride) === JSON.stringify(ours.spinnerTipsOverride)) delete left.spinnerTipsOverride;
+  for (const k of ['enabledPlugins', 'extraKnownMarketplaces', 'env']) if (left[k] && !Object.keys(left[k]).length) delete left[k];
+  if (scope !== 'user' && !Object.keys(left).length) fs.rmSync(file);
+  else writeJson(file, left);
   return pcWide;
 }
 
@@ -559,7 +576,7 @@ if (!userMode && notAProject(cwd)) {
 }
 if (has('--remove')) {
   const stillOn = remove(userMode ? 'user' : 'project', cwd);
-  finish(`Removed Ingot from ${userMode ? 'every project on this PC' : 'this project'}. Shared tools (Node, Python, Git, ffmpeg, yt-dlp, language servers) were left installed.` +
+  finish(stillOn === null ? `Ingot isn't set up ${userMode ? 'for the whole PC' : 'in this project'}, so nothing was changed.` : `Removed Ingot from ${userMode ? 'every project on this PC' : 'this project'}. Shared tools (Node, Python, Git, ffmpeg, yt-dlp, language servers) were left installed.` +
     (stillOn ? '\nIngot stays on for your other projects (it was also set up for the whole PC). To turn that off too, run this again with --remove --user.' : ''), 'Not removed:');
 }
 if (!has('--no-tools')) await installTools();

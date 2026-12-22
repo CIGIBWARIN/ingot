@@ -176,6 +176,49 @@ if (win) {
   check(!('ponytail@ponytail' in b.settings().enabledPlugins), 'setup: kept a retired plugin after an update');
 }
 
+// --remove takes back what Ingot set, not the user's own values or plugins.
+{
+  const b = box({ settings: { env: { SG_AGENTIC_MODEL: 'opus' } } });
+  b.setup('--no-tools');
+  const r = b.setup('--remove');
+  check(r.status === 0 && b.settings()?.env?.SG_AGENTIC_MODEL === 'opus' && !('ENABLE_STOP_REVIEW' in b.settings().env), 'setup --remove: did not keep exactly the env value the user had');
+  check(!b.state().plugins.length, 'setup --remove: left plugins installed');
+}
+for (const [args, scope] of [[['--remove', '--user'], 'user'], [['--remove'], 'project']]) {
+  const b = box({ plugins: [['context7@claude-plugins-official', scope]] });
+  const userFile = path.join(b.home, '.claude', 'settings.json');
+  const file = scope === 'user' ? userFile : path.join(b.project, '.claude', 'settings.json');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify({ env: { SG_AGENTIC_MODEL: 'sonnet' } }));
+  const r = b.setup(...args);
+  check(r.status === 0 && r.stdout.includes('nothing was changed'), `setup ${args.join(' ')}: no notice where Ingot was never set up`);
+  check(b.state().plugins.length === 1 && b.settings(file).env.SG_AGENTIC_MODEL === 'sonnet', `setup ${args.join(' ')}: removed things where Ingot was never set up`);
+}
+// A project under a PC-wide setup is only switched off.
+{
+  const b = box({ plugins: [['ingot@ingot', 'user'], ['context7@claude-plugins-official', 'project']] });
+  b.setup('--remove');
+  check(b.settings()?.enabledPlugins['ingot@ingot'] === false && b.state().plugins.length === 2, 'setup --remove: under a PC-wide setup it did more than switch Ingot off');
+}
+// Settings-only installs (--no-plugins) can still be removed.
+{
+  const b = box();
+  b.setup('--no-tools', '--no-plugins');
+  b.setup('--remove');
+  check(b.settings() === null, 'setup --remove: left the settings of a --no-plugins install');
+}
+// After a partly failed removal, running it again finishes the job.
+{
+  const b = box();
+  b.setup('--no-tools');
+  const file = path.join(b.home, 'state.json');
+  fs.writeFileSync(file, JSON.stringify({ ...b.state(), broken: 'context7@claude-plugins-official' }));
+  check(b.setup('--remove').status === 1, 'setup --remove: a failed uninstall was not reported');
+  fs.writeFileSync(file, JSON.stringify({ ...b.state(), broken: null }));
+  b.setup('--remove');
+  check(!b.state().plugins.length, 'setup --remove: a second run did not finish a partly failed removal');
+}
+
 fs.rmSync(root, { recursive: true, force: true });
 
 if (problems.length) {
