@@ -2,6 +2,11 @@
 
 **The densest setup for [Claude Code](https://claude.com/claude-code): the most capability in the least context.** One install puts Claude Code at its best for coding, content, agentic and research work. The best advice for working with Claude Code is spread across docs, videos and repos. Ingot applies it for you: Claude plans before big changes, checks its work before calling it done, skips slop, watches videos, writes like a person, and coaches you as you go. Then it adapts itself to each project. You don't pick tools or learn setup.
 
+Ingot comes in two parts, set up by one installer:
+
+- **Advice** (`ingot-advice`): what Claude follows in every session without being asked. Short working rules, category rules, coaching and a reply style, each distilled from a [sourced advice library](plugins/ingot-advice/advice/README.md) that grades every piece of advice by its evidence.
+- **Skills** (`ingot`): the `/ingot:*` commands you call by name to start, tune, clean up, check and ship a project.
+
 ## Get started
 
 Ingot is turned on **per project**: you run the install line inside each project folder. The big shared tools (Node.js, Python, Git, ffmpeg and the plugin downloads) are installed once per PC and reused, so the second project takes seconds. Ingot works in both the terminal and the Claude desktop app.
@@ -40,15 +45,18 @@ Type these inside Claude, in a project with Ingot. You only need to remember the
 |---|---|---|
 | `/ingot:start` | Looks at the folder and runs the right command below, or shows a status table: category, settings, plugins, packs | a folder Ingot hasn't tuned yet |
 | `/ingot:kickoff` | Asks what you're making, picks the simplest setup, and produces a real first result | the folder is empty, or you have a new idea |
+| `/ingot:status` | Says in five lines where the work stands, for one repo or every repo in a folder: done, running, waiting on you, and what to do next. Its script only reads | you ask what's next or where things are |
+| `/ingot:queue` | Works through GitHub issues labelled `ready` or a TODO file, one item at a time: build on a branch, check, review, ship as the project's policy says. Stops for real decisions and after 3 items by default | you have a list to get through |
 | `/ingot:specialize` | Sets the project's category, writes a short CLAUDE.md with the real commands or workflow, turns off tools the project doesn't use, suggests packs, and learns from your past sessions | an existing project Ingot hasn't tuned |
 | `/ingot:workflow` | Maps how the whole project gets done (not just the code) from evidence and a few questions, then applies only the improvements you approve | you ask to optimize or speed up how you work |
 | `/ingot:delegate` | Splits one request across several projects into briefed sessions or subagents (scope, what's off limits, a branch or restore copy, how done is checked), then checks each result itself | one task fans out to several projects or folders |
 | `/ingot:cleanup` | Saves a restore point, then fixes dead code, over-engineering, test slop, doc bloat, silent failures and hardcoded secrets, each verified and committed on its own | older code needs fixing |
 | `/ingot:build-to-target` | Pins a target (a screenshot, a page, an example), then builds, looks, compares and fixes until the real result matches | you're making something you'll look at or run |
 | `/ingot:launch-check` | Checks and fixes the 20 things websites usually miss (security, SEO, accessibility, speed, legal), and offers free hosting on GitHub Pages | you type it, before a site goes live |
+| `/ingot:advice` | Vets a tip, post, video or talk (original source, official docs, critiques, numbers), grades it, and applies what holds up in its strongest form: a lint rule or test first, a CLAUDE.md line last. With no argument, checks the project against the advice library | you share AI-coding advice, or ask whether a tip is worth following |
 | `/ingot:compliance` | Checks legal, privacy, security, accessibility and licence gaps (GDPR, US state privacy, cookies, WCAG, COPPA, CAN-SPAM, payments, the EU AI Act), runs free scanners, fixes what you approve, and reports each item with its source. A checklist, not legal advice | you ask whether a project is compliant or safe to launch |
 | `/ingot:settings` | Shows or changes the reply style, the coaching level and the project's category, e.g. `/ingot:settings style core coach extra` | you type it |
-| `/ingot:update` | Updates Claude Code, Ingot, the plugins and the tools, and re-checks CLAUDE.md | the project was last tuned over a month ago |
+| `/ingot:update` | Updates Claude Code, Ingot, the plugins and the tools, re-checks CLAUDE.md, and lists duplicate or dead setup entries for you to approve one by one | the project was last tuned over a month ago |
 
 ## Installer options
 
@@ -102,19 +110,32 @@ Until a project has been specialized, Claude assumes coding if it finds code, an
 
 ## How it works
 
-**Every session starts with seven short working rules:**
+**Every session starts with nine short working rules:**
 
-- **Done means verified:** run a check and say what it showed.
-- **Big tasks get an expert's setup:** a clear scope, the right skill, and a way back. Claude works on a new branch (or a restore copy outside git), leaves other sessions' unsaved work alone, and never pushes or deploys without your OK.
-- **Simplest thing that fully works.**
-- **Only what was asked.**
-- **Ask once, with batched questions, when it really matters.**
+- **Done means verified:** run a check and say what it showed. Checked here is not checked live.
+- **Keep big work undoable:** settle the scope, work on a branch or a restore copy, and leave other sessions' unsaved work alone.
+- **Outside effects need an OK:** push, deploy, merge, send, buy or delete only when you say so or a recorded standing OK covers it.
+- **Do it yourself** before asking you to.
 - **Don't get stuck:** change approach after two failures, and give every wait a deadline.
-- **Delegate by job, on the cheapest model that can do it:** helpers run on Haiku, Sonnet, Opus or Fable by what each job needs, instead of all inheriting yours.
+- **An example shows a kind, not the job.**
+- **Ask once, not often:** batched questions with suggested defaults, only when the answer changes the result.
+- **Delegate on the cheapest model that can do the job.**
+- **Sourced advice:** before advising on how to work with Claude or changing a project's CLAUDE.md, hooks or checks, Claude reads the matching topic in the advice library.
 
-On top of those come the project's category rules, coaching, the reply style and at most one project offer. With the defaults that is about 1,250 to 1,400 tokens, plus about 350 for the short descriptions of Ingot's commands that Claude Code lists. With every category, the `core` style and `extra` coaching it tops out near 2,000 plus that list, sent as two hook outputs because Claude Code caps each at 10,000 characters. Helper agents that Claude starts get only six lines (about 130 tokens).
+**What it costs.** Measured on the text the hooks actually send; tokens are estimated at four characters each, and the exact length moves a little with the plugin's install path.
 
-**Model notes.** Each model has its own habits, so Ingot adds two or three lines for the one answering, taken from Anthropic's prompting guide for it. Fable 5.2 merges code it would otherwise copy and names every file it changed. Opus 5.5 looks around before changing anything and avoids its default frontend looks. Sonnet 5.5 runs a real check before calling code done and searches for anything that may have changed since it was trained. Hooks aren't told the model, so the first prompt gets every model's notes (about 250 tokens) and Claude, which knows its own model, applies only its section. After that Ingot reads the model from the session and adds notes again only after `/model` switches it, or after `/clear` or `/compact`.
+| What is sent | Characters | About tokens |
+|---|---|---|
+| Session start, default settings, a folder without code | 5,900 | 1,500 |
+| Session start, default settings, a code project | 7,300 | 1,800 |
+| Session start, every category, `core` style, `extra` coaching | 9,300 | 2,300 |
+| Each helper agent | 720 | 180 |
+
+The descriptions of Ingot's commands and agent add about 930 tokens (the estimate `claude plugin details ingot` gives). Claude Code caps each hook output at 10,000 characters, so a session start sends two, and the checks fail if either passes 9,000.
+
+**Long sessions.** When Claude Code compacts a conversation, at any size you set with `/autocompact`, Ingot tells the summary to keep your limits and approvals word for word, what was decided, tried and really checked, and where the work stands. Afterwards Claude gets the rules again plus the repo's real state, and checks both before going on.
+
+**Model notes.** Each model has its own habits, so Ingot adds two or three lines for the one answering, taken from Anthropic's prompting guide for it. Each note names the version it was written for (now Fable 5.2, Opus 5.6 and Sonnet 5.6) and goes only to that version: a newer model gets nothing until the note is refreshed. When Ingot can't tell the model yet, the first prompt gets all three (about 868 characters) and Claude applies only a section that matches it. Notes are added again only after `/model` switches, or after `/clear` or `/compact`.
 
 **Coaching.** Claude does the pro move itself when it can. When a move needs you, it ends a reply with a `Tip:` line, and only when that tip's moment has just happened. Each tip appears at most once per session. Every level knows the same tips, such as `/plan` for big tasks, `/clear` after two failed corrections, `/code-review` before you ship, the installed skill or free pack that fits the task, and any command, connector or app feature that helps right now. Tips are suggestions, not fixed rules: Claude weighs how much each would help in the moment. The level sets how readily it speaks up:
 
@@ -133,6 +154,10 @@ In the terminal, habits that don't need timing appear as spinner tips while Clau
 
 **Project offers.** Claude offers `/ingot:start` once per new session in a folder Ingot hasn't tuned. If you decline, Claude records that and doesn't ask again. Folders like home, Desktop, Documents and Downloads never get an offer.
 
+**Guard.** Before a shell command that loses work or prints secrets, Claude Code asks you first, with one line on what is lost and a safer command. It covers force pushes, `reset --hard`, `clean -f`, `--no-verify`, removing Docker volumes, dropping or truncating databases, formatting disks, recursive deletes of a root, home, drive, parent folder, wildcard or variable (and any over `ssh`), and printing `.env` files or tunnel credentials, also inside `ssh`, `bash -c` and command chains. Ordinary build-folder deletes, commit messages and searches don't prompt. It is a seat belt against accidents, not a security boundary: a script or an unusual spelling gets past it. Set `"INGOT_GUARD": "off"` under `env` in settings to turn it off.
+
+**Session start** also says when Ingot couldn't load its rules, and, in a repo with a remote, how many commits are on no remote.
+
 **While you work:**
 
 - in code projects, a reminder when Claude creates a stray summary or progress doc
@@ -143,7 +168,8 @@ In the terminal, habits that don't need timing appear as spinner tips while Clau
 
 | Plugin | What it does |
 |---|---|
-| `ingot` (this repo) | The rules, categories, coaching, reply style and project offers, the [commands](#commands), and a silent-failure-hunter agent. |
+| `ingot-advice` (this repo) | The advice: rules, categories, coaching, reply style, project offers, the guard hook, and the [advice library](plugins/ingot-advice/advice/README.md) behind them. |
+| `ingot` (this repo) | The skills: the [commands](#commands) and a silent-failure-hunter agent. |
 | [watch](https://github.com/bradautomates/claude-video) | `/watch <link or file>`: Claude watches videos using frames and a transcript, locally, with no account. |
 | [humanizer](https://github.com/blader/humanizer) | Removes the signs of AI writing from posts, emails and pages. |
 | `context7` | Up-to-date docs for the libraries a project uses. |
@@ -183,7 +209,7 @@ See [`packs.md`](plugins/ingot/skills/specialize/packs.md).
 **Already built in, so not added here:**
 
 - your Claude account's Word, Excel, PowerPoint, PDF, deep-research and skill-creator skills
-- Claude Code's `/code-review`, `/security-review`, `/simplify`, `/run`, `/plan`, `/schedule` and `/doctor`
+- Claude Code's `/code-review`, `/security-review`, `/simplify`, `/run`, `/verify`, `/plan`, `/schedule`, `/doctor`, `/usage` and `/insights`
 - auto memory and the built-in browser
 
 ## Cost and privacy
@@ -203,7 +229,7 @@ Nothing else sends your files anywhere.
 
 - **Installed once per PC and shared by every project:** Git, Node.js 22 or newer, Python, Claude Code, ffmpeg and yt-dlp (about 330 MB), the language servers (about 60 MB) and the plugin files. Large tools are never copied into each project.
 - **Per project:** Claude adds only small files, such as `.claude/settings.json`, `CLAUDE.md` and `.claude/.ingot-checked`.
-- **Just the Ingot plugin,** without the other plugins and tools: inside Claude, type `/plugin marketplace add CIGIBWARIN/ingot#stable`, then `/plugin install ingot@ingot`.
+- **Just Ingot's two plugins,** without the other plugins and tools: inside Claude, type `/plugin marketplace add CIGIBWARIN/ingot#stable`, then `/plugin install ingot-advice@ingot` and `/plugin install ingot@ingot`. Either one also works alone.
 - **If something fails,** the installer ends with a "Not installed:" list that says how to fix each item.
 
 ## Removing it
@@ -222,10 +248,11 @@ Ingot installs from this repo, so to customize it, fork it first and replace `CI
 | To change | Edit |
 |---|---|
 | Plugins | `plugins.txt` (third-party plugins also need their source added to `marketplaces.txt`) |
-| Working rules | `plugins/ingot/rules.md` |
-| Category rules | `plugins/ingot/categories/*.md` |
-| Coaching | `plugins/ingot/coach/*.md` |
-| Reply styles | `plugins/ingot/style/*.md` |
+| Working rules | `plugins/ingot-advice/rules.md` |
+| Category rules | `plugins/ingot-advice/categories/*.md` |
+| Coaching | `plugins/ingot-advice/coach/*.md` |
+| Reply styles | `plugins/ingot-advice/style/*.md` |
+| Advice library | `plugins/ingot-advice/advice/*.md` (or run `/ingot:advice` on a tip inside this repo) |
 | Packs | `plugins/ingot/skills/specialize/packs.md` |
 | Defaults and spinner tips | `settings.json` (values already set in a project take priority) |
 
@@ -235,4 +262,4 @@ Then push to your fork, and run your fork's install line again in each project. 
 
 ## License
 
-[MIT](LICENSE): free to use. If you republish or repackage it, keep the copyright notice. It includes material adapted from [ECC](https://github.com/affaan-m/ECC) (MIT, `plugins/ingot/LICENSE-ECC.txt`) and [i-have-adhd](https://github.com/ayghri/i-have-adhd) (MIT, `plugins/ingot/LICENSE-i-have-adhd.txt`).
+[MIT](LICENSE): free to use. If you republish or repackage it, keep the copyright notice. It includes material adapted from [ECC](https://github.com/affaan-m/ECC) (MIT, `plugins/ingot/LICENSE-ECC.txt`) and [i-have-adhd](https://github.com/ayghri/i-have-adhd) (MIT, `plugins/ingot-advice/LICENSE-i-have-adhd.txt`).

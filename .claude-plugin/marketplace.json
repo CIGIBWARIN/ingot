@@ -1,14 +1,19 @@
 {
   "name": "ingot",
-  "description": "Ingot for Claude Code: one plugin with lean rules, specialization, coaching and commands.",
+  "description": "Ingot for Claude Code: vetted advice Claude follows in every session, and skills you call by name. One installer sets up both.",
   "owner": {
     "name": "CIGIBWARIN"
   },
   "plugins": [
     {
+      "name": "ingot-advice",
+      "source": "./plugins/ingot-advice",
+      "description": "Advice: vetted working rules, category rules, coaching and reply style, loaded at the start of every session, with the sourced library behind them."
+    },
+    {
       "name": "ingot",
       "source": "./plugins/ingot",
-      "description": "Ingot for Claude Code: the densest setup for Claude Code. Rules, specialization, coaching and commands in one plugin."
+      "description": "Skills: the /ingot:* commands that start, tune, clean up, check and ship a project."
     }
   ]
 }

@@ -8,30 +8,55 @@ disable-model-invocation: true
 
 Goal: one install that keeps Claude Code at its best for coding, content, agentic and research work, with nothing always-on that doesn't earn its context cost.
 
+## Already built into Claude Code
+
+Prefer the built-in. Checked against the [commands reference](https://code.claude.com/docs/en/commands) on 2026-12-21; step 3 rechecks it.
+
+| Need | Built in | What Ingot adds, if anything |
+|---|---|---|
+| Plan before building | plan mode, `/plan` | a coaching tip |
+| Review changes | `/code-review`, `/security-review`, `/simplify` | when to run them |
+| See it work | `/run`, `/verify` | `/ingot:build-to-target` for a fixed target |
+| Repeat or schedule | `/loop`, `/schedule`, `/goal` | nothing |
+| Parallel work | subagents, worktrees (`claude -w`), `/batch` | briefs and result checks (`/ingot:delegate`), a list one at a time (`/ingot:queue`) |
+| Memory and long sessions | auto memory, `/compact`, `/resume`, `/rewind` | what a summary must keep, and rules plus repo state re-added after it |
+| Setup health | `/doctor`, `/context`, `/usage`, `/insights`, `/hooks`, `/skills` | the spring-clean in `/ingot:update` |
+| Permission prompts | permission rules, auto mode, `/fewer-permission-prompts` | the guard hook, for commands inside chains and `ssh` |
+| Project instructions | `/init` | a shorter CLAUDE.md (`/ingot:specialize`) |
+| Where the work stands | none across several repos | `/ingot:status` |
+
+## Review
+
 1. **Third-party plugins** (`marketplaces.txt`): for each GitHub repo, read the commits since the last review (`gh api repos/<owner>/<repo>/commits?since=<date>`).
    - Read any changes to hooks, scripts or MCP config, since that code runs on users' machines.
    - Flag new network calls, account requirements or paid tiers.
    - Recommend keeping, bumping the pin or dropping each one.
    - **Before moving a pin,** run `node evals/run.mjs <marketplace> --ref <new tag>`. Bump the tag in `marketplaces.txt` only if it passes, and say what changed in the scores.
-   - **Cases that need a shell** (`claude-video`, `ingot/verify-before-done`) can't run on native Windows. On this PC, run them in the signed-in WSL sandbox: `wsl -d ingot-evals -- bash -lc "cd ~/ingot && git pull -q && node evals/run.mjs claude-video"`.
+   - **Cases that need a shell** (`claude-video`, and the `ingot` cases with a `scaffold_script` or a shell tool, which `evals/run.mjs` lists as skipped) can't run on native Windows. On this PC, run them in the signed-in WSL sandbox: `wsl -d ingot-evals -- bash -lc "cd ~/ingot && git pull -q && node evals/run.mjs claude-video ingot"`.
 2. **ECC upstream:** compare `plugins/ingot/ecc-commit.txt` against `affaan-m/ECC` HEAD for `silent-failure-hunter.md`.
    - Port only real fixes.
    - Update `ecc-commit.txt` if you do.
 3. **Claude Code built-ins:** read the changelog since the last review (https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md).
    - If a built-in now does what one of our rules, tips or skills does, propose removing ours.
+   - Update the table above.
    - If a built-in is worth pointing users to, propose a coach line or a spinner tip in `settings.json`.
 4. **Context cost:**
    - Run `claude plugin details <id>` for each plugin in `plugins.txt`.
-   - Measure the hook-injected text: `plugins/ingot/rules.md`, `coach/*.md`, `style/*.md` and `categories/*.md`.
+   - Measure the hook-injected text: `plugins/ingot-advice/rules.md`, `coach/*.md`, `style/*.md` and `categories/*.md`.
+   - Model notes (`plugins/ingot-advice/models/`): each goes only to the version in its heading, and `node evals/check.mjs` prints those versions. For a newer model, read its prompting guide and rewrite or drop the note.
    - Propose trimming anything heavy that doesn't earn its place. Rules should state judgement, not long checklists.
 5. **Resources:** look at the official marketplace and popular community skills for free options with no account requirement that clearly beat something here.
    - Core is only for things nearly every session uses. Niche items go in `plugins/ingot/skills/specialize/packs.md`.
    - Check that every pack in `packs.md` still installs.
-6. **Compliance rules:** open `plugins/ingot/skills/compliance/reference.md`. Re-check each row against its source link, update anything that changed (thresholds, dates, new rules), and set the date at the top. Never change a rule without a source.
-7. **Apply and validate:** show the proposed changes as a list and apply the ones approved.
+6. **Advice library** (`plugins/ingot-advice/advice/`):
+   - Re-read the official sources it cites (Claude Code best practices and docs, Anthropic's engineering posts) for changes since the date at the top of `README.md`. Update entries that changed and set the date.
+   - Search for new well-regarded advice and studies since then, and vet each with `/ingot:advice` (it grades and files them).
+   - Propose promoting an entry to the always-on files only if it's **solid**, nearly every session needs it, and an eval shows it changes behaviour. Give its token cost. Demote always-on lines whose entry was downgraded.
+7. **Compliance rules:** open `plugins/ingot/skills/compliance/reference.md`. Re-check each row against its source link, update anything that changed (thresholds, dates, new rules), and set the date at the top. Never change a rule without a source.
+8. **Apply and validate:** show the proposed changes as a list and apply the ones approved.
    - Run `claude plugin validate .`.
-   - Test the hooks by piping sample JSON into `node plugins/ingot/hooks/*.mjs`.
+   - Test the hooks by piping sample JSON into `node plugins/ingot-advice/hooks/*.mjs`.
    - Run `node --check setup.mjs`.
    - If rules, coaching or skills changed, run `node evals/run.mjs ingot`.
    - Commit and push only when the user says so. Pushing `main` reaches no users.
-8. **Release:** when `node evals/check.mjs`, the GitHub check and the affected evals pass, and the user says to release, run `git push origin main:stable`. Users get it the next time they run the install line or `/ingot:update`.
+9. **Release:** when `node evals/check.mjs`, the GitHub check and the affected evals pass, and the user says to release, run `git push origin main:stable`. Users get it the next time they run the install line or `/ingot:update`.

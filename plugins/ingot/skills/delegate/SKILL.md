@@ -36,7 +36,7 @@ Use the most suitable tool this surface offers:
 - **Subagents** (the Agent tool, with a worktree when it supports one) when you need the results back in this turn.
 - **Sequentially, yourself**, when neither exists.
 
-Run independent jobs in parallel. Never let two jobs write to the same files at the same time.
+Keep one task-list entry per job with its helper or session id, branch and check, so you can find and check every job after a compaction. Run independent jobs in parallel. Never let two jobs write to the same files at the same time.
 
 ## 5. Check every result
 
@@ -46,6 +46,10 @@ A report is a claim, not proof. For each job:
 2. Run the job's check yourself, or confirm the report quotes its real output.
 3. Confirm it stayed inside its brief: right folder, its own branch, nothing off limits touched, nothing pushed.
 4. If it failed or drifted, send it one follow-up with the exact problem, or fix it yourself. After a second failure, mark it failed and move on.
+
+## Second opinion (irreversible choices only)
+
+For a choice that can't be undone, such as data design, hosting or a destructive migration: write down your own answer first, then give one fresh helper only the question and the constraints, and ask it to argue against the obvious choice. Report the decision, the strongest objection and what would change your mind. One round. Agreement isn't proof, so run a real test when one exists.
 
 ## 6. Report
 

@@ -1,4 +1,4 @@
-# Runs the install line on clean machines, with this commit's setup.mjs instead of the stable branch's.
+# Runs the install line on clean machines, with this commit's setup.mjs and plugins instead of the stable branch's.
 # Linux has no Node, and once more without working sudo, Python or ffmpeg (a user without admin rights), on Intel
 # and on Arm; macOS has no Node, with Homebrew on Apple Silicon and without it on Intel (Apple's Python 3.9, no ffmpeg);
 # Windows has no Node or Python and Git off PATH (installed but not found, which the installer fixes), and once more
@@ -15,6 +15,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+env:
+  # setup.mjs installs Ingot's own plugins from this branch, so a plugin that isn't released yet is tested too.
+  INGOT_REF: ${{ github.ref_name }}
 jobs:
   unix:
     strategy:
@@ -139,9 +142,12 @@ jobs:
           if ($script -notmatch 'refs/heads/stable') { throw 'install.ps1 no longer downloads refs/heads/stable; update this test' }
           New-Item -ItemType Directory C:\std | Out-Null
           $script -replace 'refs/heads/stable', $env:GITHUB_SHA -replace 'ingot-stable', "ingot-$env:GITHUB_SHA" | Set-Content C:\std\install.ps1
+          # A scheduled task doesn't get this job's environment, only the machine's.
+          [Environment]::SetEnvironmentVariable('INGOT_REF', $env:INGOT_REF, 'Machine')
           # --no-tools: Python, ffmpeg and yt-dlp come from winget, which a new account may not have yet.
           @'
           $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
+          $env:INGOT_REF = [Environment]::GetEnvironmentVariable('INGOT_REF', 'Machine')
           New-Item -ItemType Directory "$env:USERPROFILE\proj" -Force | Out-Null
           Set-Location "$env:USERPROFILE\proj"
           $code = 1

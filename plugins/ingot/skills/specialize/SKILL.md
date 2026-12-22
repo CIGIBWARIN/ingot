@@ -27,7 +27,7 @@ If it's still unclear, ask one question: what is this project for, and who is it
 
 ## 3. Write or trim CLAUDE.md (60 lines at most)
 
-Include only what Claude can't infer: one line on what the project is and who it's for; the verified commands or workflow steps; a map of the top-level folders, one line each; conventions that differ from the defaults; and known gotchas. Every rule and workflow step must be stated in the project's files, or be a command you ran. Anything you only inferred, even from folder names (such as "drafts move to published when done"), stays out of CLAUDE.md; ask about it in the report instead.
+Include only what Claude can't infer: one line on what the project is and who it's for; the verified commands or workflow steps, with the check command first; conventions that differ from the defaults or from what the code shows; code Claude shouldn't copy (legacy or workaround folders); and known gotchas. Leave out folder tours and architecture overviews, since Claude reads the repo, and in a controlled study they didn't help. A rule that must never be broken is better as a check or hook; suggest one in the report. Every rule and workflow step must be stated in the project's files, or be a command you ran. Anything you only inferred, even from folder names (such as "drafts move to published when done"), stays out of CLAUDE.md; ask about it in the report instead.
 
 If a CLAUDE.md, `.claude/CLAUDE.md` or `AGENTS.md` already exists, edit that file. Keep the user's own rules, and delete stale, duplicated or obvious lines.
 
@@ -52,12 +52,24 @@ Read `packs.md` in this skill's folder. Suggest up to 2 packs that clearly match
 2. Then check past transcripts. List `~/.claude/projects/` and pick the folder whose name equals this project's full path with every character that isn't a letter or digit replaced by `-`, for example `C:\Users\Ann Lee\my.site` becomes `C--Users-Ann-Lee-my-site`.
 3. Don't read the raw files. Pull out only the user messages from the newest 10 transcripts:
    `node -e "const fs=require('fs'),d=process.argv[1];for(const f of fs.readdirSync(d).filter(f=>f.endsWith('.jsonl')).map(f=>[f,fs.statSync(d+'/'+f).mtimeMs]).sort((a,b)=>b[1]-a[1]).slice(0,10).map(x=>x[0]))for(const l of fs.readFileSync(d+'/'+f,'utf8').split('\n')){try{const m=JSON.parse(l);if(m.type==='user'&&typeof m.message?.content==='string')console.log(m.message.content.slice(0,300))}catch{}}" "<folder>"`
-4. Look for:
-   - instructions the user had to repeat, which become one CLAUDE.md line
-   - wrong commands or paths, which get fixed in CLAUDE.md
-   - multi-step tasks done 3 or more times, which become a project skill in `.claude/skills/<name>/SKILL.md` of under 40 lines. Propose 2 at most, and ask before writing.
+4. Keep a lesson only if it happened at least twice, you can name both the trigger and the action, and nothing already covers it (the code, CLAUDE.md, a skill, a hook or a built-in).
+5. Put each one in the strongest cheap home it fits, in this order:
+   - a test or hook (wrong commands and broken rules usually belong here)
+   - a project skill in `.claude/skills/<name>/SKILL.md` of under 40 lines, for multi-step tasks. Propose 2 at most, and ask before writing.
+   - one CLAUDE.md line
 
-## 7. Finish
+## 7. Offer a deploy skill
+
+For each project that gets deployed, offer one project skill, and write it only if the user says yes:
+
+- the deploy steps, in order, and the policy on when to ask
+- a check script that exits non-zero unless the live version equals the deployed commit (compare a version marker, not only HTTP 200, which a cache can fake)
+- the rollback command
+- a Gotchas list, which gains a line only after a real failure
+
+Server names and credentials never go into a public repo.
+
+## 8. Finish
 
 1. Create or refresh the empty file `.claude/.ingot-checked`. This keeps Claude from nagging, and its date tells `/ingot:update` when this was last done.
 2. Report:

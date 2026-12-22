@@ -47,7 +47,7 @@ Make the one core thing for real: a running app, a working script, a first draft
 
 ## 5. Leave it in good shape
 
-1. Write a CLAUDE.md of 60 lines or fewer: what the project is, who it's for, the checked commands or workflow, and the layout.
+1. Write a CLAUDE.md of 60 lines or fewer: what the project is, who it's for, the checked commands or workflow, and any conventions the files don't show. Skip folder tours.
 2. Create the empty file `.claude/.ingot-checked`.
 3. Commit with the message "first version".
 4. Suggest the next 3 steps, smallest first.

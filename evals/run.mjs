@@ -8,12 +8,14 @@
 //
 // Each suite folder here is named after its marketplace in marketplaces.txt. The plugin is cloned at its pinned tag
 // (or copied from this repo for ingot) into a temp folder with our cases added, so its own files are never touched.
-// Results: evals/results/<suite>.json and .html (not committed).
+// Results: evals/results/<suite>.json and .html (not committed). A run that didn't finish, or that was narrowed with
+// --case or --tag, goes to <suite>.partial.json and .html, so it never replaces the last complete result.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { incomplete } from './complete.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.dirname(here);
@@ -48,7 +50,9 @@ fs.mkdirSync(results, { recursive: true });
 // Returns the plugin folder to evaluate: a copy of ours, or the third-party plugin cloned at its pinned tag.
 function pluginDir(suite, tmp) {
   if (suite === 'ingot') {
+    // Ingot ships as two plugins (advice and skills) that always install together; eval one merged copy of both.
     const dest = path.join(tmp, 'ingot');
+    fs.cpSync(path.join(repo, 'plugins', 'ingot-advice'), dest, { recursive: true });
     fs.cpSync(path.join(repo, 'plugins', 'ingot'), dest, { recursive: true });
     return dest;
   }
@@ -92,11 +96,17 @@ for (const suite of chosen) {
       console.log(`${suite}: NOT RUN (its cases need macOS, Linux or WSL)\n`);
       continue;
     }
-    const json = path.join(results, `${suite}.json`);
+    const json = path.join(tmp, 'result.json'), html = path.join(tmp, 'result.html');
     const code = sh(['claude plugin eval', `"${dir}"`, '--eval-dir ingot-evals', `--output-dir "${path.join(tmp, 'out')}"`, `--runs ${runs}`, '--trust-plugin', '--no-publish', ...(shellOk ? ['--scaffold'] : []),
-      `--allow-tools Write Edit${shellOk ? ' Bash' : ''}`, `--json "${json}"`, `--report "${path.join(results, `${suite}.html`)}"`, ...args].join(' '));
-    if (code !== 0) failed++;
-    console.log(`${suite}: ${code === 0 ? 'passed' : `FAILED (exit ${code})`}\n`);
+      `--allow-tools Write Edit${shellOk ? ' Bash' : ''}`, `--json "${json}"`, `--report "${html}"`, ...args].join(' '));
+    let result;
+    try { result = JSON.parse(fs.readFileSync(json, 'utf8')); } catch {}
+    const why = incomplete(result);
+    const narrowed = args.some((a) => /^--(case|tag)\b/.test(a));
+    const name = why || narrowed ? `${suite}.partial` : suite;
+    for (const [from, to] of [[json, `${name}.json`], [html, `${name}.html`]]) if (fs.existsSync(from)) fs.copyFileSync(from, path.join(results, to));
+    if (code !== 0 || why) failed++;
+    console.log(`${suite}: ${why ? `INCOMPLETE (${why}); the last complete result is unchanged` : code === 0 ? 'passed' : `FAILED (exit ${code})`}\n`);
   } catch (e) {
     failed++;
     console.log(`${suite}: FAILED (${e.message})\n`);

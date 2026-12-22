@@ -1,6 +1,6 @@
 {
   "name": "ingot",
-  "description": "Ingot for Claude Code: working rules, per-project specialization (coding, content, agentic, research), coaching, reply styles, and the start, kickoff, specialize, cleanup, update and settings commands.",
+  "description": "Ingot's skills half: the /ingot:* commands (start, status, queue, kickoff, specialize, workflow, delegate, cleanup, build-to-target, launch-check, compliance, advice, settings, update) and a silent-failure-hunter agent.",
   "author": { "name": "CIGIBWARIN", "url": "https://github.com/CIGIBWARIN" },
   "license": "MIT"
 }
