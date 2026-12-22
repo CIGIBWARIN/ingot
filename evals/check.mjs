@@ -196,7 +196,8 @@ for (const [args, scope] of [[['--remove', '--user'], 'user'], [['--remove'], 'p
   const userFile = path.join(b.home, '.claude', 'settings.json');
   const file = scope === 'user' ? userFile : path.join(b.project, '.claude', 'settings.json');
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, JSON.stringify({ env: { SG_AGENTIC_MODEL: 'sonnet' } }));
+  // /ingot:settings writes INGOT_STYLE to the user settings for project-only installs too, so it is no sign of a setup here.
+  fs.writeFileSync(file, JSON.stringify({ env: { SG_AGENTIC_MODEL: 'sonnet', INGOT_STYLE: 'core' } }));
   const r = b.setup(...args);
   check(r.status === 0 && r.stdout.includes('nothing was changed'), `setup ${args.join(' ')}: no notice where Ingot was never set up`);
   check(b.state().plugins.length === 1 && b.settings(file).env.SG_AGENTIC_MODEL === 'sonnet', `setup ${args.join(' ')}: removed things where Ingot was never set up`);

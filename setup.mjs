@@ -469,9 +469,9 @@ function remove(scope, cwd) {
   const installed = hasClaude ? claudeJson('plugin', 'list') ?? [] : [];
   const pcWide = scope === 'project' && isInstalled(installed, 'ingot@ingot', 'user', cwd);
   // The other plugins and env values are common ones: without a sign of Ingot at this scope, they are the user's.
+  // INGOT_* values are no sign: /ingot:settings and /ingot:specialize write them where Ingot runs from the other scope.
   const setUp = installed.some((i) => (i.id === 'ingot@ingot' || i.id.endsWith('@claude-setup')) && isInstalled(installed, i.id, scope, cwd)) ||
-    ingotIn(settings) || settings.spinnerTipsOverride?.tips?.some((t) => /^\/(toolkit|ingot):/.test(t)) ||
-    Object.keys(settings.env ?? {}).some((k) => /^(INGOT|CLAUDE_SETUP)_/.test(k));
+    ingotIn(settings) || settings.spinnerTipsOverride?.tips?.some((t) => /^\/(toolkit|ingot):/.test(t));
   // With Ingot also on PC-wide, switch it off here explicitly; the other plugins stay as the PC-wide setup has them.
   const switchOff = (s) => { if (pcWide) (s.enabledPlugins ??= {})['ingot@ingot'] = false; };
   if (!setUp) {
