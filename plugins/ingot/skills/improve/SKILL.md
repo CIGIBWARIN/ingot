@@ -1,6 +1,6 @@
 ---
 name: improve
-description: Make the way this project gets done faster and less error-prone, from evidence rather than guesses. Given a tip, post, video or link about working with AI, checks whether it holds up and applies it if it does. Use when asked to optimize or speed up a workflow, or whether some advice is true or worth doing.
+description: Check whether a tip, post or video about working with AI is true and worth doing, and apply it if it holds up. Or make the way this project gets done faster and less error-prone. Use when the user asks if some advice is true or worth following, or wants to optimize or speed up how they work.
 argument-hint: "[a tip, link or video, or nothing to look at this project]"
 ---
 

@@ -18,7 +18,7 @@ A helper knows only its brief, and its report can be wrong. So the brief and the
 ## 2. Brief
 
 1. The goal, the folder, and what done looks like.
-2. Off limits: other people's uncommitted changes, global installs, and pushing, deploying, merging or sending.
+2. Off limits, written out in every brief: don't push, deploy, merge or send; leave uncommitted changes you didn't make alone, naming any you found; install nothing globally.
 3. A new branch, or a worktree if the folder is busy. Outside git, a copy to restore from.
 4. The check to run, with its output quoted in the report.
 
@@ -26,7 +26,7 @@ Run independent jobs in parallel in separate sessions or subagents, on the cheap
 
 ## 3. Check
 
-Read what changed, run the check yourself, and confirm it stayed inside the brief. Send a failed job back once with the exact problem. After a second failure, mark it failed and go on.
+Read what changed, run the brief's check yourself once, and confirm it stayed inside the brief. That's enough: don't add tests of your own. Send a failed job back once with the exact problem. After a second failure, mark it failed and go on.
 
 ## 4. Ship only what's allowed
 
