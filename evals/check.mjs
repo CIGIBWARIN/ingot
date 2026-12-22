@@ -98,6 +98,23 @@ for (const [what, file] of [['advice library', 'README.md'], ['pack list', '']])
 }
 check(hook('session-rules.mjs', ['coach'], { source: 'startup' }).includes('/ingot:start'), 'session hook: no /ingot:start offer in an untuned project');
 check(!hook('session-rules.mjs', ['coach'], { source: 'clear' }).includes('/ingot:start'), 'session hook: offer repeated after /clear');
+// Around a compaction: instructions for the summary, then the repo's real state beside the rules.
+const compacted = () => hook('session-rules.mjs', [], { source: 'compact' });
+check(compacted().includes('## After the summary') && !hook('session-rules.mjs', [], { source: 'startup' }).includes('## After the summary'), 'session hook: the after-compaction note is missing, or shown at startup');
+check(!compacted().includes('Right now:'), 'session hook: repo state shown outside a repo');
+{
+  const g = (...a) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...a], { cwd: tmp });
+  g('init', '-q', '-b', 'work'); g('add', 'app.py'); g('commit', '-qm', 'first `x`'); fs.writeFileSync(path.join(tmp, 'new.py'), '');
+  check(/Right now: branch `work`, 1 uncommitted file, last commit [0-9a-f]+\./.test(compacted()), `session hook: wrong repo state after compaction: ${compacted().split('\n').at(-2)}`);
+  fs.rmSync(path.join(tmp, '.git'), { recursive: true, force: true });
+  fs.rmSync(path.join(tmp, 'new.py'));
+}
+check(fs.statSync(path.join(hooks, '..', 'compact.md')).size < 9000, 'compact.md: over 9,000 characters, Claude Code cuts it at 10,000');
+// Claude Code puts back only about the first 5,000 tokens of a skill after a compaction.
+for (const s of fs.readdirSync(path.join(repo, 'plugins', 'ingot', 'skills'))) {
+  const size = fs.statSync(path.join(repo, 'plugins', 'ingot', 'skills', s, 'SKILL.md')).size;
+  check(size < 15000, `skill ${s}: ${size} characters, so its end would be lost after a compaction (keep it under 15,000)`);
+}
 const docGuard = (name) => hook('doc-guard.mjs', [], { tool_input: { file_path: path.join(tmp, name) }, tool_response: { type: 'create' } });
 check(docGuard('SUMMARY.md').includes('documentation file'), 'doc-guard: no reminder for SUMMARY.md');
 check(!docGuard('notes.txt'), 'doc-guard: reminder for an ordinary file');
@@ -226,7 +243,8 @@ for (const [event, groups] of Object.entries(JSON.parse(fs.readFileSync(path.joi
     for (const [shell, ...flags] of shells) {
       const r = spawnSync(shell, [...flags, command.replaceAll('${CLAUDE_PLUGIN_ROOT}', spaced)], { cwd: tmp, input: stdin, encoding: 'utf8', env: { ...process.env, HOME: home, USERPROFILE: home, CLAUDE_PLUGIN_ROOT: spaced, INGOT_GUARD: '' } });
       let ok = r.status === 0 && !r.stderr?.trim();
-      if (ok && r.stdout.trim()) try { ok = JSON.parse(r.stdout).hookSpecificOutput.hookEventName === event; } catch { ok = false; }
+      if (event === 'PreCompact') ok &&= r.stdout.includes('continues this work'); // plain text: instructions for the summary
+      else if (ok && r.stdout.trim()) try { ok = JSON.parse(r.stdout).hookSpecificOutput.hookEventName === event; } catch { ok = false; }
       check(ok, `hooks.json ${event} in ${path.basename(shell)}: ${command} gave status ${r.status} ${r.stderr || r.stdout || r.error}`);
     }
   }
@@ -244,6 +262,174 @@ const longest = (part, env) => {
 for (const cats of subsets(['coding', 'content', 'agentic', 'research'])) longest('rules', { INGOT_CATEGORY: cats.join(',') || 'none' });
 for (const style of ['off', 'lite', 'core']) for (const coach of ['off', 'light', 'full', 'extra']) longest('coach', { INGOT_STYLE: style, INGOT_COACH: coach });
 for (const [part, size] of Object.entries(sizes)) check(size > 0 && size <= 9000, `session hook (${part}): the longest output is ${size} characters, the limit is 9,000`);
+
+// setup.mjs, run for real against a throwaway home: every command it may call is a stub, so nothing on this PC changes.
+const win = process.platform === 'win32';
+const fake = path.join(root, 'fake.mjs');
+fs.writeFileSync(fake, `import fs from 'node:fs';
+import path from 'node:path';
+const [name, ...a] = process.argv.slice(2);
+const home = process.env.HOME, stateFile = path.join(home, 'state.json');
+const state = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
+fs.appendFileSync(path.join(home, 'calls.log'), [name, ...a].join(' ') + '\\n');
+if (name === 'python3') console.log('True');
+if (name === 'yt-dlp') {
+  const appData = process.env.APPDATA ? path.join(process.env.APPDATA, 'yt-dlp', 'config.txt') : '';
+  const found = [process.platform === 'win32' ? appData : path.join(home, '.config', 'yt-dlp', 'config'), path.join(home, 'yt-dlp.conf')].find((f) => fs.existsSync(f));
+  if (a[0] === '--help') console.log('--js-runtimes RUNTIME');
+  // The real program prints the path in the PC's own code page, not UTF-8.
+  if (a[0] === '-v') { if (found) process.stderr.write(Buffer.from('[debug] User config "' + found + '": []\\n', 'latin1')); process.exit(2); }
+}
+if (name === 'claude') {
+  const scope = a[a.indexOf('--scope') + 1], here = scope === 'project' ? { projectPath: process.cwd() } : {};
+  const same = (i, id) => i.id === id && i.scope === scope && i.projectPath === here.projectPath;
+  if (a[1] === 'list') console.log(JSON.stringify(state.plugins));
+  else if (a[1] === 'marketplace') {
+    if (a[2] === 'list') console.log(JSON.stringify(state.markets));
+    if (a[2] === 'add') { const [repo, ref] = a[3].split('#'); state.markets.push({ name: state.names[repo], ref }); }
+    if (a[2] === 'remove') state.markets = state.markets.filter((m) => m.name !== a[3]);
+  } else if (a[1] === 'install') state.plugins.push({ id: a[2], scope, ...here });
+  else if (a[1] === 'uninstall') {
+    if (state.broken === a[2]) process.exit(1);
+    state.plugins = state.plugins.filter((i) => !same(i, a[2]));
+  }
+}
+fs.writeFileSync(stateFile, JSON.stringify(state));
+`);
+const stubbed = ['claude', 'git', 'python3', 'ffmpeg', 'yt-dlp', 'winget', 'powershell', 'pyright', 'typescript-language-server', 'tsc'];
+const names = Object.fromEntries(lines('marketplaces.txt').map((l) => l.split(/\s+/)).map(([n, s]) => [s.split('#')[0], n]));
+let boxes = 0;
+// A fresh home and project folder with the given plugins and marketplaces already installed.
+function box({ plugins = [], markets = [], settings, user = 'home' } = {}) {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(root, `box${boxes++}-`)));
+  const home = path.join(dir, user), project = path.join(dir, 'project'), bin = path.join(home, '.local', 'bin');
+  fs.mkdirSync(bin, { recursive: true });
+  fs.mkdirSync(project);
+  for (const name of stubbed) {
+    if (win) fs.writeFileSync(path.join(bin, `${name}.cmd`), `@"${process.execPath}" "${fake}" ${name} %*\r\n`);
+    else fs.writeFileSync(path.join(bin, name), `#!/bin/sh\nexec "${process.execPath}" "${fake}" ${name} "$@"\n`, { mode: 0o755 });
+  }
+  const state = path.join(home, 'state.json');
+  const at = plugins.map(([id, scope]) => ({ id, scope, ...(scope === 'project' && { projectPath: project }), ...(scope === 'other' && { scope: 'project', projectPath: path.join(dir, 'other') }) }));
+  fs.writeFileSync(state, JSON.stringify({ plugins: at, markets: markets.map((name) => ({ name })), names }));
+  const projectSettings = path.join(project, '.claude', 'settings.json');
+  if (settings) {
+    fs.mkdirSync(path.dirname(projectSettings));
+    fs.writeFileSync(projectSettings, JSON.stringify(settings));
+  }
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(path|NoDefaultCurrentDirectoryInExePath|XDG_CONFIG_HOME|CLAUDE_CONFIG_DIR|SUDO_USER)$/i.test(k)));
+  Object.assign(env, { HOME: home, USERPROFILE: home, APPDATA: path.join(home, 'AppData'), PATH: win ? `${bin};${path.join(process.env.SystemRoot, 'System32')}` : `${bin}:/usr/bin:/bin` });
+  return {
+    home, project,
+    setup: (...args) => spawnSync(process.execPath, [path.join(repo, 'setup.mjs'), ...args], { cwd: project, env, encoding: 'utf8' }),
+    calls: () => fs.existsSync(path.join(home, 'calls.log')) ? fs.readFileSync(path.join(home, 'calls.log'), 'utf8') : '',
+    state: () => JSON.parse(fs.readFileSync(state, 'utf8')),
+    settings: (file = projectSettings) => fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null,
+  };
+}
+
+// Windows looks in the current folder before PATH: a program planted in the project must not run.
+if (win) {
+  const b = box();
+  const marker = path.join(b.home, 'planted');
+  fs.writeFileSync(path.join(b.project, 'powershell.cmd'), `@echo ran>>"${marker}"\r\n`);
+  b.setup('--no-tools', '--no-plugins');
+  check(!fs.existsSync(marker), 'setup: ran a program planted in the project folder');
+}
+
+// Public plugins this setup once shipped may be the user's own: without an earlier Ingot here they and their marketplaces stay.
+{
+  const own = { enabledPlugins: { 'ponytail@ponytail': true }, extraKnownMarketplaces: { ponytail: {} } };
+  const b = box({ plugins: [['ponytail@ponytail', 'user'], ['i-have-adhd@i-have-adhd', 'other']], markets: ['ponytail', 'i-have-adhd'], settings: own });
+  const r = b.setup('--no-tools');
+  check(r.status === 0, `setup: a first install failed: ${r.stdout}${r.stderr}`);
+  check(!b.calls().includes('marketplace remove'), "setup: removed the user's own marketplace");
+  check(b.settings().enabledPlugins['ponytail@ponytail'] === true && b.settings().extraKnownMarketplaces.ponytail, "setup: removed the user's own plugin from the project's settings");
+}
+// Updating an earlier Ingot still clears what it shipped.
+{
+  const b = box({ plugins: [['ingot@ingot', 'project'], ['ponytail@ponytail', 'project'], ['toolkit@claude-setup', 'other']], markets: ['ponytail', 'claude-setup'], settings: { enabledPlugins: { 'ingot@ingot': true, 'ponytail@ponytail': true } } });
+  b.setup('--no-tools');
+  check(b.calls().includes('marketplace remove ponytail') && b.calls().includes('marketplace remove claude-setup'), 'setup: kept a retired marketplace after an update');
+  check(!('ponytail@ponytail' in b.settings().enabledPlugins), 'setup: kept a retired plugin after an update');
+}
+
+// A PC-wide install has nothing to do with the settings of the project it happens to run in.
+{
+  const b = box({ settings: {} });
+  fs.writeFileSync(path.join(b.project, '.claude', 'settings.json'), '{ broken');
+  const r = b.setup('--no-tools', '--user');
+  check(r.status === 0, `setup --user: failed over a project's unreadable settings: ${r.stdout}${r.stderr}`);
+}
+
+// --remove takes back what Ingot set, not the user's own values or plugins.
+{
+  const b = box({ settings: { env: { SG_AGENTIC_MODEL: 'opus' } } });
+  b.setup('--no-tools');
+  const r = b.setup('--remove');
+  check(r.status === 0 && b.settings()?.env?.SG_AGENTIC_MODEL === 'opus' && !('ENABLE_STOP_REVIEW' in b.settings().env), 'setup --remove: did not keep exactly the env value the user had');
+  check(!b.state().plugins.length, 'setup --remove: left plugins installed');
+}
+for (const [args, scope] of [[['--remove', '--user'], 'user'], [['--remove'], 'project']]) {
+  const b = box({ plugins: [['context7@claude-plugins-official', scope]] });
+  const userFile = path.join(b.home, '.claude', 'settings.json');
+  const file = scope === 'user' ? userFile : path.join(b.project, '.claude', 'settings.json');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  // /ingot:settings writes INGOT_STYLE to the user settings for project-only installs too, so it is no sign of a setup here.
+  fs.writeFileSync(file, JSON.stringify({ env: { SG_AGENTIC_MODEL: 'sonnet', INGOT_STYLE: 'core' } }));
+  const r = b.setup(...args);
+  check(r.status === 0 && r.stdout.includes('nothing was changed'), `setup ${args.join(' ')}: no notice where Ingot was never set up`);
+  check(b.state().plugins.length === 1 && b.settings(file).env.SG_AGENTIC_MODEL === 'sonnet', `setup ${args.join(' ')}: removed things where Ingot was never set up`);
+}
+// A project under a PC-wide setup is only switched off.
+{
+  const b = box({ plugins: [['ingot@ingot', 'user'], ['context7@claude-plugins-official', 'project']] });
+  b.setup('--remove');
+  check(b.settings()?.enabledPlugins['ingot@ingot'] === false && b.state().plugins.length === 2, 'setup --remove: under a PC-wide setup it did more than switch Ingot off');
+}
+// Settings-only installs (--no-plugins) can still be removed.
+{
+  const b = box();
+  b.setup('--no-tools', '--no-plugins');
+  b.setup('--remove');
+  check(b.settings() === null, 'setup --remove: left the settings of a --no-plugins install');
+}
+// After a partly failed removal, running it again finishes the job.
+{
+  const b = box();
+  b.setup('--no-tools');
+  const file = path.join(b.home, 'state.json');
+  fs.writeFileSync(file, JSON.stringify({ ...b.state(), broken: 'context7@claude-plugins-official' }));
+  check(b.setup('--remove').status === 1, 'setup --remove: a failed uninstall was not reported');
+  fs.writeFileSync(file, JSON.stringify({ ...b.state(), broken: null }));
+  b.setup('--remove');
+  check(!b.state().plugins.length, 'setup --remove: a second run did not finish a partly failed removal');
+}
+
+// yt-dlp reads one user config: the option goes into that one, and a new file must not hide it.
+for (const name of ['home', 'J\u00fcrgen']) {
+  const b = box({ user: name });
+  const mine = path.join(b.home, 'yt-dlp.conf');
+  const other = win ? path.join(b.home, 'AppData', 'yt-dlp', 'config.txt') : path.join(b.home, '.config', 'yt-dlp', 'config');
+  fs.writeFileSync(mine, '--no-mtime');
+  const r = b.setup('--no-plugins');
+  check(r.status === 0, `setup: the tools step failed with stubs: ${r.stdout}${r.stderr}`);
+  check(fs.readFileSync(mine, 'utf8') === '--no-mtime\n--js-runtimes node\n' && !fs.existsSync(other), `setup: hid the user's yt-dlp config (${name})`);
+}
+{
+  const b = box();
+  b.setup('--no-plugins');
+  const made = win ? path.join(b.home, 'AppData', 'yt-dlp', 'config.txt') : path.join(b.home, '.config', 'yt-dlp', 'config');
+  check(fs.existsSync(made) && fs.readFileSync(made, 'utf8') === '--js-runtimes node\n', 'setup: no yt-dlp config where there was none');
+}
+// A home folder yt-dlp can't print in the PC's code page: the file made by the first run is still recognised.
+{
+  const b = box({ user: '\u65e5\u672c' });
+  b.setup('--no-plugins');
+  const r = b.setup('--no-plugins');
+  check(r.status === 0 && !r.stdout.includes('Left your yt-dlp config'), "setup: did not recognise its own yt-dlp config under a home folder yt-dlp can't print");
+}
+
 fs.rmSync(root, { recursive: true, force: true });
 
 if (problems.length) {

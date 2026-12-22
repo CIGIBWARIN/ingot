@@ -1,5 +1,6 @@
 // SessionStart / SubagentStart: inject the working rules and the project's category rules, and (argv[2] = coach)
 // coaching, reply style and at most one project offer. Helper agents (argv[2] = SubagentStart) get only the short subagent rules.
+// PreCompact prints what the summary must keep, as plain text.
 // This is the advice half of Ingot; the /ingot:* skills live in the separate `ingot` plugin.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -71,10 +72,21 @@ function offer() {
   return days > 30 ? say(`Ingot last tuned this project ${Math.floor(days)} days ago, so it can refresh it`) : '';
 }
 
+const git = (...args) => execFileSync('git', args, { encoding: 'utf8', timeout: 2000, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true }).trim();
+
+// Right after a compaction: a summary can be wrong or old, so point at the real state.
+function afterCompact() {
+  let now = '';
+  try {
+    const dirty = git('status', '--porcelain').split('\n').filter(Boolean).length;
+    now = `- Right now: branch \`${git('branch', '--show-current') || 'none (detached)'}\`, ${dirty} uncommitted file${dirty === 1 ? '' : 's'}, last commit ${git('log', '-1', '--format=%h')}.\n`;
+  } catch {}
+  return `\n## After the summary\n- The conversation was just summarized. Before going on, check the summary against the real state: git, the task list, running jobs, and the files you are about to change. Read a file again before editing it.\n- Limits the user set still hold. An approval counts only if the summary shows the user gave it for this exact action and it isn't used up; otherwise ask again.\n${now}`;
+}
+
 // Commits that exist only on this PC, in a repo that has somewhere to push them. Silent on any failure.
 function unpushed() {
   try {
-    const git = (...args) => execFileSync('git', args, { encoding: 'utf8', timeout: 2000, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true }).trim();
     if (!git('remote')) return '';
     const n = git('log', '--branches', '--not', '--remotes', '--format=%h').split('\n').filter(Boolean).length;
     return n ? `\n## Unpushed work\n- ${n} commit${n > 1 ? 's are' : ' is'} on no remote: say so in one line and offer to push or open a PR.\n` : '';
@@ -91,12 +103,14 @@ try {
   let input = {};
   try { input = JSON.parse(fs.readFileSync(0, 'utf8') || '{}'); } catch {}
   let context = '';
-  if (sub) context = read('subagent.md');
+  if (part === 'PreCompact') process.stdout.write(read('compact.md'));
+  else if (sub) context = read('subagent.md');
   else if (part === 'rules') {
     context = read('rules.md');
     // A fresh context: model-notes.mjs adds the model's notes again on the next prompt.
     if (input.session_id) fs.rmSync(modelState(input.session_id), { force: true });
     for (const c of categories()) context += read(`categories/${c}.md`);
+    if (input.source === 'compact') context += afterCompact();
   } else {
     // Coaching: off, light, full (default) or extra. Every level gets the same tips; a line starting `[level]`
     // says how often that level speaks up. Reply style: off, lite (default) or core.
@@ -112,5 +126,5 @@ try {
   if (context) send(context);
 } catch (e) {
   // Never block a session, but never lose the rules without a word either.
-  send(`Ingot could not load its rules (${String(e.message).split('\n')[0]}). Tell the user in one line and suggest \`/ingot:update\`.`);
+  if (part !== 'PreCompact') send(`Ingot could not load its rules (${String(e.message).split('\n')[0]}). Tell the user in one line and suggest \`/ingot:update\`.`);
 }

@@ -36,7 +36,7 @@ Use the most suitable tool this surface offers:
 - **Subagents** (the Agent tool, with a worktree when it supports one) when you need the results back in this turn.
 - **Sequentially, yourself**, when neither exists.
 
-Run independent jobs in parallel. Never let two jobs write to the same files at the same time.
+Keep one task-list entry per job with its helper or session id, branch and check, so you can find and check every job after a compaction. Run independent jobs in parallel. Never let two jobs write to the same files at the same time.
 
 ## 5. Check every result
 

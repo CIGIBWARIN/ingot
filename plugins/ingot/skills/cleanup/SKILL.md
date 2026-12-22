@@ -37,7 +37,7 @@ Skip anything that's only style. List only problems with a real cost.
 
 ## 4. Fix one category at a time, after approval
 
-Make the changes, rerun the baseline check, then commit as `cleanup: <category>`. If the check fails, fix it or revert that category before moving on.
+Put the approved categories in the task list first: with the commits, it shows where to carry on after a compaction or in a new session. Then, for each one, make the changes, rerun the baseline check, then commit as `cleanup: <category>`. If the check fails, fix it or revert that category before moving on.
 
 ## 5. Report
 
