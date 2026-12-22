@@ -32,7 +32,7 @@ Free extras for specific kinds of projects. Suggest at most two, only when the p
 
 ## Installing a pack
 
-**Look before installing.** Read the pack's repo and list for the user its hooks, scripts, MCP servers and the URLs it sends to. Pin a tag or commit: `<repo>#<tag>` for a marketplace, or check out that commit for a clone (the official marketplace can't be pinned). Say that a clean look is not proof of safety.
+**Look before installing.** Read the pack's repo and list for the user its hooks, scripts, MCP servers and the URLs it sends to. Pin a tag or commit: `<repo>#<tag>` for a marketplace, or check out that commit for a clone (`claude-plugins-official` is already added, so there is nothing to pin). Say that a clean look is not proof of safety.
 
 1. Run `claude plugin marketplace add <marketplace repo>`. Skip this step for `claude-plugins-official`.
 2. In the project folder, run `claude plugin install <plugin> --scope project`.
