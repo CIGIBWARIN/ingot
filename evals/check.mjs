@@ -77,7 +77,6 @@ for (const [surface, expect, absent] of [['cli', '`/plan <task>`', 'mode menu'],
     check(c.includes('## Coding'), `session hook (${surface}, ${coach}): a code project got no coding rules`);
     check(!/\{(cli|desktop)\}/.test(c), `session hook (${surface}, ${coach}): a {cli}/{desktop} tag was left in`);
     check(c.includes(expect) && !c.includes(absent), `session hook (${surface}, ${coach}): wrong surface's tips`);
-    for (const part of parts) check(part.length < 9000, `session hook (${surface}, ${coach}): one part is ${part.length} chars, too near Claude Code's 10,000 limit per hook`);
     check(!/^\[\w+\] /m.test(c) && c.includes(`Coaching is ${coach}:`) && (c.match(/Coaching is \w+:/g) ?? []).length === 1,
       `session hook (${surface}, ${coach}): not exactly this level's line`);
   }
@@ -125,6 +124,78 @@ fs.writeFileSync(path.join(root, 'none.jsonl'), JSON.stringify({ message: { mode
 check(!notes2(), 'model notes: repeated once the model became known after the all-models notes');
 fs.rmSync(path.join(os.tmpdir(), `ingot-model-${sid2}`), { force: true });
 fs.rmSync(path.join(os.tmpdir(), `ingot-model-${sid}`), { force: true });
+// Guard: every pattern needs a command it asks about and a look-alike it stays silent on. ps: = the PowerShell tool.
+const ASK = [
+  'git push -f', 'git push --force origin main', 'git -C x push -f', 'git push origin +main', 'cd a && git push -uf origin x', 'git --no-pager -c a=b push --force',
+  'git reset --hard HEAD~1', 'ssh box "cd /srv/app && git reset --hard origin/main"', 'bash -c "git reset --hard"', 'echo "$(git reset --hard)"',
+  'git clean -fd', 'git clean --force', 'git checkout .', 'git checkout -- .', 'git restore .', 'git restore --staged --worktree .',
+  'git branch -D old', 'git branch --delete --force old', 'git commit --no-verify -m x', 'git commit -n -m x', 'git push --no-verify',
+  'docker volume rm data', 'docker volume prune -f', 'podman volume rm data', 'sudo docker system prune -af', 'docker compose down -v', 'docker-compose -f a.yml down --volumes', 'docker --context prod volume rm x',
+  'psql -c "DROP DATABASE app"', 'mysql -e "drop schema app"', 'echo "DROP TABLE users;" | docker exec -i db psql -U app', 'docker exec db psql -c "TRUNCATE TABLE logs"',
+  'psql app <<EOF\nDROP TABLE users;\nEOF', 'ssh box "psql -c \'DROP TABLE users\'"', 'dropdb app', 'sudo -u postgres dropdb app',
+  'mkfs.ext4 /dev/sdb1', 'sudo mkfs -t ext4 /dev/sdb', 'dd if=img.iso of=/dev/sda bs=4M',
+  'rm -rf /', 'rm -rf ~', 'rm -rf "$HOME"', 'sudo rm -rf /var', 'rm -fr /home/someone', 'rm -rf ..', 'rm -rf ../other', 'rm -rf *', 'rm -rf ./*', 'rm -r -f "$BUILD_DIR"', 'rm --recursive /c/', 'ssh box rm -rf /srv/app/cache', "ssh box 'sudo rm -rf old'",
+  'ps:Remove-Item -Recurse -Force C:\\', 'ps:Remove-Item $target -Recurse', 'ps:rm -r ..\\old', 'ps:cmd /c "rd /s /q D:\\"', 'ps:powershell -NoProfile -Command "git reset --hard"',
+  'cat .env', 'head -n 5 app/.env.production', 'ps:Get-Content .\\.env', 'grep KEY .env', 'cat ~/.cloudflared/1234.json', 'sudo cat /etc/cloudflared/cert.pem', 'cloudflared tunnel token web', 'ssh box cat /srv/app/.env',
+];
+const SILENT = [
+  'git push', 'git push --force-with-lease', 'git push -u origin x', 'git reset --soft HEAD~1', 'git reset HEAD file', 'git clean -n', 'git clean -nfd', 'git checkout -b fix', 'git checkout ./src/a.js', 'git restore --staged .', 'git restore src/a.js', 'git branch -d old',
+  'git commit -m "explain why git reset --hard and DROP TABLE are risky"', 'git commit -am "--no-verify"', 'git commit -m "$(cat <<\'EOF\'\nDon\'t run rm -rf / or git push -f\nEOF\n)"', 'git log --grep "reset --hard"',
+  'grep -rn "push --force" .', 'rg "DROP TABLE" src', 'echo "git push -f"', 'echo \'rm -rf /\' > notes.txt', '# git reset --hard',
+  'docker volume ls', 'docker system df', 'docker compose down', 'docker compose up -d', 'docker rm -v old',
+  'echo "DROP TABLE x" > migrate.sql', 'psql -c "select * from truncated"', 'grep -rn "DROP TABLE" src | grep mysql',
+  'dd if=a.img of=b.img', 'dd if=/dev/zero of=/dev/null count=1',
+  'rm -rf node_modules', 'rm -rf ./dist build', 'rm -rf /tmp/build-1', 'rm -f *.log', 'rm -r src/old', 'ps:Remove-Item -Recurse -Force .\\dist', 'ps:Remove-Item $file', 'find . -name __pycache__ -exec rm -rf {} +',
+  'cat .env.example', 'cat src/env.js', 'grep -c KEY .env', 'grep "process.env" src/a.js', 'cp .env.example .env', 'cat .env > .env.bak', 'ls ~/.cloudflared', 'cat ~/.cloudflared/config.yml',
+];
+const guard = (input, env = {}) => spawnSync(process.execPath, [path.join(hooks, 'guard.mjs')], { input, encoding: 'utf8', env: { ...process.env, INGOT_GUARD: '', ...env } });
+const bash = (c) => JSON.stringify({ tool_name: c.startsWith('ps:') ? 'PowerShell' : 'Bash', tool_input: { command: c.replace(/^ps:/, '') } });
+for (const c of ASK) {
+  const out = guard(bash(c)).stdout;
+  let d = {};
+  try { d = JSON.parse(out).hookSpecificOutput; } catch {}
+  check(d.permissionDecision === 'ask' && /^Ingot guard: [^\n]+; safer: [^\n]+\.$/.test(d.permissionDecisionReason), `guard: did not ask about ${JSON.stringify(c)}`);
+}
+for (const c of SILENT) {
+  const r = guard(bash(c));
+  check(r.status === 0 && !r.stdout && !r.stderr, `guard: not silent on ${JSON.stringify(c)}: ${r.stdout}${r.stderr}`);
+}
+for (const bad of ['not json', bash('echo "unclosed')]) {
+  const r = guard(bad);
+  check(r.status === 0 && !r.stdout && r.stderr.trim().split('\n').length === 1, 'guard: a parse error must allow the command and write one stderr line');
+}
+check(!guard(bash('git push -f'), { INGOT_GUARD: 'off' }).stdout, 'guard: INGOT_GUARD=off did not disable it');
+
+// Every command string in hooks.json, run by a real shell the way Claude Code does (Git Bash, or PowerShell where there is
+// none), from a plugin folder whose path has spaces: valid JSON or silence.
+const spaced = path.join(root, 'plugin cache with spaces', 'ingot advice');
+fs.cpSync(path.join(repo, 'plugins', 'ingot-advice'), spaced, { recursive: true });
+const gitBash = process.platform === 'win32' && spawnSync('git', ['--exec-path'], { encoding: 'utf8' }).stdout?.trim().replace(/(mingw\d+|ucrt64|clang\w+)[\\/].*$/, 'bin/bash.exe');
+const shells = process.platform === 'win32' ? [[gitBash, '-c'], ['powershell', '-NoProfile', '-Command']] : [['/bin/sh', '-c']];
+const stdin = JSON.stringify({ source: 'startup', session_id: `check-cmd-${process.pid}`, tool_name: 'Bash', tool_input: { command: 'git push -f', file_path: path.join(tmp, 'SUMMARY.md') }, tool_response: { type: 'create' } });
+for (const [event, groups] of Object.entries(JSON.parse(fs.readFileSync(path.join(hooks, 'hooks.json'), 'utf8')).hooks)) {
+  for (const { command } of groups.flatMap((g) => g.hooks)) {
+    for (const [shell, ...flags] of shells) {
+      const r = spawnSync(shell, [...flags, command.replaceAll('${CLAUDE_PLUGIN_ROOT}', spaced)], { cwd: tmp, input: stdin, encoding: 'utf8', env: { ...process.env, HOME: home, USERPROFILE: home, CLAUDE_PLUGIN_ROOT: spaced, INGOT_GUARD: '' } });
+      let ok = r.status === 0 && !r.stderr?.trim();
+      if (ok && r.stdout.trim()) try { ok = JSON.parse(r.stdout).hookSpecificOutput.hookEventName === event; } catch { ok = false; }
+      check(ok, `hooks.json ${event} in ${path.basename(shell)}: ${command} gave status ${r.status} ${r.stderr || r.stdout || r.error}`);
+    }
+  }
+}
+fs.rmSync(path.join(os.tmpdir(), `ingot-model-check-cmd-${process.pid}`), { force: true });
+// No SessionStart output may near Claude Code's 10,000-character cap, in any category, style and coaching combination.
+const subsets = (all) => all.reduce((sets, c) => [...sets, ...sets.map((s) => [...s, c])], [[]]);
+const sizes = { rules: 0, coach: 0 };
+const longest = (part, env) => {
+  for (const surface of ['cli', 'claude-desktop']) {
+    const c = hook('session-rules.mjs', part === 'coach' ? ['coach'] : [], { source: 'startup' }, { CLAUDE_CODE_ENTRYPOINT: surface, ...env });
+    sizes[part] = Math.max(sizes[part], c.length);
+  }
+};
+for (const cats of subsets(['coding', 'content', 'agentic', 'research'])) longest('rules', { INGOT_CATEGORY: cats.join(',') || 'none' });
+for (const style of ['off', 'lite', 'core']) for (const coach of ['off', 'light', 'full', 'extra']) longest('coach', { INGOT_STYLE: style, INGOT_COACH: coach });
+for (const [part, size] of Object.entries(sizes)) check(size > 0 && size <= 9000, `session hook (${part}): the longest output is ${size} characters, the limit is 9,000`);
 fs.rmSync(root, { recursive: true, force: true });
 
 if (problems.length) {
