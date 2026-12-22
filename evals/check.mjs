@@ -185,6 +185,9 @@ const ASK = [
   'rm -rf /', 'rm -rf ~', 'rm -rf "$HOME"', 'sudo rm -rf /var', 'rm -fr /home/someone', 'rm -rf ..', 'rm -rf ../other', 'rm -rf *', 'rm -rf ./*', 'rm -r -f "$BUILD_DIR"', 'rm --recursive /c/', 'ssh box rm -rf /srv/app/cache', "ssh box 'sudo rm -rf old'",
   'ps:Remove-Item -Recurse -Force C:\\', 'ps:Remove-Item $target -Recurse', 'ps:rm -r ..\\old', 'ps:cmd /c "rd /s /q D:\\"', 'ps:powershell -NoProfile -Command "git reset --hard"',
   'cat .env', 'head -n 5 app/.env.production', 'ps:Get-Content .\\.env', 'grep KEY .env', 'cat ~/.cloudflared/1234.json', 'sudo cat /etc/cloudflared/cert.pem', 'cloudflared tunnel token web', 'ssh box cat /srv/app/.env',
+  'sudo -n rm -rf /', 'sudo -iu postgres psql -c "DROP TABLE users"', 'psql -c "TRUNCATE users"', 'cmd //c "rd //s //q D:\\\\"', 'rm -rf //', 'git push -f && echo "$(sed "s/)//" f)"',
+  'ssh box -p 22 "git reset --hard"', "ssh box bash -s <<'EOF'\ndocker volume prune -f\nEOF", "cat <<'EOF' | ssh box bash\ngit reset --hard\nEOF", 'echo "git push -f" | bash',
+  'ps:$x = git reset --hard', 'ps:Remove-Item -Recurse:$true ~', 'ps:1..2 | ForEach-Object { docker volume rm $_ }',
 ];
 const SILENT = [
   'git push', 'git push --force-with-lease', 'git push -u origin x', 'git reset --soft HEAD~1', 'git reset HEAD file', 'git clean -n', 'git clean -nfd', 'git checkout -b fix', 'git checkout ./src/a.js', 'git restore --staged .', 'git restore src/a.js', 'git branch -d old',
@@ -195,6 +198,8 @@ const SILENT = [
   'dd if=a.img of=b.img', 'dd if=/dev/zero of=/dev/null count=1',
   'rm -rf node_modules', 'rm -rf ./dist build', 'rm -rf /tmp/build-1', 'rm -f *.log', 'rm -r src/old', 'ps:Remove-Item -Recurse -Force .\\dist', 'ps:Remove-Item $file', 'find . -name __pycache__ -exec rm -rf {} +',
   'cat .env.example', 'cat src/env.js', 'grep -c KEY .env', 'grep "process.env" src/a.js', 'cp .env.example .env', 'cat .env > .env.bak', 'ls ~/.cloudflared', 'cat ~/.cloudflared/config.yml',
+  'git commit -m"new thing"', 'git commit -uno -m x', 'rm -rf dist 2>$LOG', 'ps:Remove-Item dist -Recurse 2>$null', 'ps:Remove-Item .\\dist -Recurse -ErrorAction $pref', 'cat src/.env.d.ts',
+  "ssh box 'cat > /srv/x.sh' <<'EOF'\nrm -rf /old\nEOF", "cat > a.md <<'MY-END'\ngit push -f\nMY-END", 'echo "$(echo ")")"', "echo $'it\\'s'", 'echo "git push -f" | tee notes',
 ];
 const guard = (input, env = {}) => spawnSync(process.execPath, [path.join(hooks, 'guard.mjs')], { input, encoding: 'utf8', env: { ...process.env, INGOT_GUARD: '', ...env } });
 const bash = (c) => JSON.stringify({ tool_name: c.startsWith('ps:') ? 'PowerShell' : 'Bash', tool_input: { command: c.replace(/^ps:/, '') } });
@@ -208,7 +213,7 @@ for (const c of SILENT) {
   const r = guard(bash(c));
   check(r.status === 0 && !r.stdout && !r.stderr, `guard: not silent on ${JSON.stringify(c)}: ${r.stdout}${r.stderr}`);
 }
-for (const bad of ['not json', bash('echo "unclosed')]) {
+for (const bad of ['not json', 'a\nb',  bash('echo "unclosed')]) {
   const r = guard(bad);
   check(r.status === 0 && !r.stdout && r.stderr.trim().split('\n').length === 1, 'guard: a parse error must allow the command and write one stderr line');
 }
