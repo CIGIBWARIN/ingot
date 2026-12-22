@@ -127,21 +127,32 @@ check(!start('startup').includes('Unpushed'), 'session hook: unpushed line in a 
 const transcript = path.join(root, 'transcript.jsonl');
 const reply = (model) => fs.appendFileSync(transcript, JSON.stringify({ type: 'assistant', message: { model } }) + '\n');
 const sid = `check-${process.pid}`;
+// The versions the notes are written for, read from their headings; the cases below follow them.
+const noted = Object.fromEntries(['fable', 'opus', 'sonnet'].map((f) => {
+  const v = fs.readFileSync(path.join(repo, 'plugins', 'ingot-advice', 'models', `${f}.md`), 'utf8').match(/^## On \w+ (\d+\.\d+)$/m)?.[1];
+  check(v, `models/${f}.md: the heading must name the model version, e.g. "## On Opus 5.5"`);
+  return [f, v ?? '0.0'];
+}));
+const id = (f, v = noted[f]) => `claude-${f}-${v.replace('.', '-')}`;
+const newer = (f) => noted[f].replace(/\d+$/, (n) => +n + 1);
 const notes = (env) => hook('model-notes.mjs', [], { session_id: sid, transcript_path: transcript }, { ANTHROPIC_MODEL: '', ...env });
-check(notes({ ANTHROPIC_MODEL: 'claude-fable-5-2' }).includes('## On Fable 5.2'), 'model notes: none from the configured model on the first prompt');
-check(!notes({ ANTHROPIC_MODEL: 'claude-fable-5-2' }), 'model notes: repeated for the same model');
-reply('claude-opus-5-5');
-check(notes().includes('## On Opus 5.5'), 'model notes: none after switching to Opus');
+const onFable = `## On Fable ${noted.fable}`, onOpus = `## On Opus ${noted.opus}`;
+check(notes({ ANTHROPIC_MODEL: id('fable') }).includes(onFable), 'model notes: none from the configured model on the first prompt');
+check(!notes({ ANTHROPIC_MODEL: id('fable') }), 'model notes: repeated for the same model');
+reply(`${id('opus')}-20260101`);
+check(notes().includes(onOpus), 'model notes: none after switching to Opus');
 reply('<synthetic>');
 check(!notes(), 'model notes: a synthetic entry counted as a model switch');
 hook('session-rules.mjs', [], { source: 'compact', session_id: sid });
-check(notes().includes('## On Opus 5.5'), 'model notes: not added again after /compact');
+check(notes().includes(onOpus), 'model notes: not added again after /compact');
+reply(id('opus', newer('opus')));
+check(!notes(), 'model notes: a newer model got the notes written for an older one');
 reply('claude-haiku-5-5');
 check(!notes(), 'model notes: notes for a model that has none');
 const sid2 = `${sid}-b`, notes2 = () => hook('model-notes.mjs', [], { session_id: sid2, transcript_path: path.join(root, 'none.jsonl') }, { ANTHROPIC_MODEL: '' });
 const first = notes2();
-check(first.includes('## On Fable 5.2') && first.includes('## On Opus 5.5') && first.includes('model you are'), 'model notes: an unknown model did not get every labeled section');
-fs.writeFileSync(path.join(root, 'none.jsonl'), JSON.stringify({ message: { model: 'claude-opus-5-5' } }) + '\n');
+check(first.includes(onFable) && first.includes(onOpus) && first.includes('version you are'), 'model notes: an unknown model did not get every labeled section');
+fs.writeFileSync(path.join(root, 'none.jsonl'), JSON.stringify({ message: { model: id('opus') } }) + '\n');
 check(!notes2(), 'model notes: repeated once the model became known after the all-models notes');
 fs.rmSync(path.join(os.tmpdir(), `ingot-model-${sid2}`), { force: true });
 fs.rmSync(path.join(os.tmpdir(), `ingot-model-${sid}`), { force: true });
@@ -223,4 +234,5 @@ if (problems.length) {
   console.log(`${problems.length} problem(s):\n- ${problems.join('\n- ')}`);
   process.exit(1);
 }
+console.log(`Model notes are written for ${Object.entries(noted).map(([f, v]) => `${f} ${v}`).join(', ')}; /maintain refreshes them when a newer model ships.`);
 console.log('All checks passed.');
