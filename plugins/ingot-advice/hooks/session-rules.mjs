@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { execFileSync } from 'node:child_process';
 import { safeList, isCodeProject, modelState } from './project.mjs';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -70,11 +71,23 @@ function offer() {
   return days > 30 ? say(`Ingot last tuned this project ${Math.floor(days)} days ago, so it can refresh it`) : '';
 }
 
+// Commits that exist only on this PC, in a repo that has somewhere to push them. Silent on any failure.
+function unpushed() {
+  try {
+    const git = (...args) => execFileSync('git', args, { encoding: 'utf8', timeout: 2000, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true }).trim();
+    if (!git('remote')) return '';
+    const n = git('log', '--branches', '--not', '--remotes', '--format=%h').split('\n').filter(Boolean).length;
+    return n ? `\n## Unpushed work\n- ${n} commit${n > 1 ? 's are' : ' is'} on no remote: say so in one line and offer to push or open a PR.\n` : '';
+  } catch { return ''; }
+}
+
+const part = process.argv[2] ?? 'rules';
+const sub = part === 'SubagentStart';
+const send = (additionalContext) => process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: sub ? 'SubagentStart' : 'SessionStart', additionalContext } }));
+
 try {
   // Claude Code caps each hook's context at 10,000 characters, so a session start runs this twice:
   // once for the rules and category rules, once (argv[2] = coach) for coaching, reply style and the offer.
-  const part = process.argv[2] ?? 'rules';
-  const sub = part === 'SubagentStart';
   let input = {};
   try { input = JSON.parse(fs.readFileSync(0, 'utf8') || '{}'); } catch {}
   let context = '';
@@ -94,9 +107,10 @@ try {
     const style = pick('STYLE', ['off', 'lite', 'core'], 'lite');
     if (style !== 'off') context += read(`style/${style}.md`);
     // Offers only on a fresh start, so /clear and /compact don't repeat them.
-    if (!input.source || input.source === 'startup') context += offer();
+    if (!input.source || input.source === 'startup') context += offer() + unpushed();
   }
-  if (context) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: sub ? 'SubagentStart' : 'SessionStart', additionalContext: context } }));
-} catch {
-  // Never block a session over a missing rules file.
+  if (context) send(context);
+} catch (e) {
+  // Never block a session, but never lose the rules without a word either.
+  send(`Ingot could not load its rules (${String(e.message).split('\n')[0]}). Tell the user in one line and suggest \`/ingot:update\`.`);
 }

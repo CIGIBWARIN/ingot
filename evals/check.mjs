@@ -102,6 +102,27 @@ fs.writeFileSync(path.join(tmp, 'docs', 'STATUS.md'), '');
 check(!docGuard('docs/STATUS.md'), 'doc-guard: reminder in a docs/ folder the project maintains');
 check(!docGuard('docs/archive/2026-10-10/progress-notes.md'), 'doc-guard: reminder for an archived copy');
 check(/asked, including any files or tests it names/.test(hook('session-rules.mjs', ['SubagentStart'], {})), 'subagent rules: helpers may not write the tests they were asked for');
+// A rules file that can't be read is reported, not swallowed.
+const broken = path.join(root, 'broken');
+fs.cpSync(path.join(repo, 'plugins', 'ingot-advice'), broken, { recursive: true });
+fs.rmSync(path.join(broken, 'rules.md'));
+const bare = spawnSync(process.execPath, [path.join(broken, 'hooks', 'session-rules.mjs')], { cwd: tmp, input: '{}', encoding: 'utf8' }).stdout;
+check(/Ingot could not load its rules \(.*rules\.md.*\/ingot:update/.test(bare), `session hook: a missing rules file was not reported: ${bare}`);
+// Commits on no remote are counted on a fresh start, and only there.
+const work = path.join(root, 'work'), remote = path.join(root, 'remote.git');
+const git = (cwd, ...args) => spawnSync('git', ['-c', 'user.name=check', '-c', 'user.email=check@example.invalid', '-c', 'commit.gpgsign=false', ...args], { cwd, encoding: 'utf8' });
+fs.mkdirSync(work);
+git(root, 'init', '-q', '--bare', remote);
+git(work, 'init', '-q');
+git(work, 'commit', '-q', '--allow-empty', '-m', 'one');
+const start = (source) => spawnSync(process.execPath, [path.join(hooks, 'session-rules.mjs'), 'coach'], { cwd: work, input: JSON.stringify({ source }), encoding: 'utf8', env: { ...process.env, HOME: home, USERPROFILE: home, INGOT_COACH: 'off', INGOT_STYLE: 'off' } }).stdout;
+check(!start('startup').includes('Unpushed'), 'session hook: unpushed commits reported in a repo with no remote');
+git(work, 'remote', 'add', 'origin', remote);
+check(start('startup').includes('1 commit is on no remote'), 'session hook: no line for an unpushed commit');
+check(!start('clear').includes('Unpushed'), 'session hook: unpushed line repeated after /clear');
+git(work, 'push', '-q', 'origin', 'HEAD');
+git(work, 'fetch', '-q');
+check(!start('startup').includes('Unpushed'), 'session hook: unpushed line in a clean repo');
 // Model notes: from the transcript's latest reply, once per model, again after a switch or a fresh context.
 const transcript = path.join(root, 'transcript.jsonl');
 const reply = (model) => fs.appendFileSync(transcript, JSON.stringify({ type: 'assistant', message: { model } }) + '\n');
