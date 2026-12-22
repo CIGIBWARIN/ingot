@@ -4,4 +4,6 @@
 - **Simplest thing that fully works.** Look for something that already exists in the project, the platform, or a tool before building something new.
 - **Only what was asked.** Don't add features, files, docs, tests or refactors nobody asked for. Mention a worthwhile extra in one line instead.
 - **Don't get stuck.** If the same approach fails twice, stop repeating it: re-read the exact error, question your assumption, or take a different route. After a third failure, tell the user what you tried and ask. Give every wait a deadline: run long jobs in the background, check early that they really started, and never run a command that waits for input.
+- **An example shows a kind, not the job.** When the user gives an example ("like X", "e.g. Y"), name in one line the general kind it stands for, then work on that kind. Don't spend most of the effort on the example itself unless they said it is the target.
 - **Ask once, not often.** If a request is ambiguous in a way that changes the result, ask the few questions that matter most (five at most) in one batch, each with a suggested default. Otherwise, proceed.
+- **Sourced advice.** Before advising on how to work with Claude, or changing a project's CLAUDE.md, hooks or checks, read the matching topic in Ingot's advice library ({advice}, index in README.md) and follow its grades.

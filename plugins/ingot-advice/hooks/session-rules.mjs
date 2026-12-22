@@ -1,5 +1,6 @@
 // SessionStart / SubagentStart (event name as argv[2]): inject the working rules, the project's category rules,
 // coaching, reply style and at most one project offer. Helper agents get only the short subagent rules.
+// This is the advice half of Ingot; the /ingot:* skills live in the separate `ingot` plugin.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -7,12 +8,24 @@ import { fileURLToPath } from 'node:url';
 import { safeList, isCodeProject } from './project.mjs';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+// The pack list lives in the skills half (plugin `ingot`). Look in this folder (eval copies merge both halves), beside
+// it in the repo (plugins/ingot), then in the plugin cache (cache/<marketplace>/ingot/<version>), same version first.
+function packsFile() {
+  const rel = path.join('skills', 'specialize', 'packs.md');
+  const cache = path.join(root, '..', '..', 'ingot');
+  const versions = safeList(cache).map((v) => path.join(cache, v)).sort((a, b) => mtime(b) - mtime(a));
+  return [root, path.join(root, '..', 'ingot'), path.join(cache, path.basename(root)), ...versions]
+    .map((d) => path.join(d, rel)).find((f) => fs.existsSync(f)) ?? '';
+}
+const mtime = (f) => { try { return fs.statSync(f).mtimeMs; } catch { return 0; } };
+const packs = packsFile();
+const paths = { '{packs}': packs ? `\`${packs}\`` : '`/ingot:specialize`', '{advice}': `\`${path.join(root, 'advice')}\`` };
 // The desktop app's Code tab swaps some terminal commands for its own menus. A line ending in {cli} or {desktop}
 // loads only there; CLAUDE_CODE_ENTRYPOINT isn't documented, so the app's version variable backs it up.
 const surface = process.env.CLAUDE_CODE_ENTRYPOINT === 'claude-desktop' || process.env.CLAUDE_CODE_DESKTOP_APP_VERSION ? 'desktop' : 'cli';
 const tag = / \{(cli|desktop)\}$/;
 const read = (f) => fs.readFileSync(path.join(root, f), 'utf8').split(/\r?\n/)
-  .filter((l) => !tag.test(l) || l.endsWith(`{${surface}}`)).map((l) => l.replace(tag, '').replaceAll('{packs}', path.join(root, 'skills', 'specialize', 'packs.md'))).join('\n');
+  .filter((l) => !tag.test(l) || l.endsWith(`{${surface}}`)).map((l) => l.replace(tag, '').replace(/\{packs\}|\{advice\}/g, (m) => paths[m])).join('\n');
 const readJson = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8').replace(/^﻿/, '')); } catch { return {}; } };
 
 // Settings come from env (settings.json "env") or, as a fallback, the settings files themselves.

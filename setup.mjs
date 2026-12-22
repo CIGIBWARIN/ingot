@@ -47,6 +47,8 @@ const markets = () => readList('marketplaces.txt').map((l) => {
   return [name, repoSlug, ref];
 });
 const githubSource = (repoSlug, ref) => ({ source: 'github', repo: repoSlug, ...(ref && { ref }) });
+// Ingot's own two halves: the advice (always-on rules, coaching, style) and the skills (the /ingot:* commands).
+const OURS = ['ingot@ingot', 'ingot-advice@ingot'];
 // Marketplaces only retired plugins came from (e.g. the old claude-setup one).
 const retiredMarkets = () => [...new Set(readList('retired.txt').map((p) => p.split('@')[1]))].filter((m) => !markets().some(([name]) => name === m));
 const settingsFile = (scope, cwd) => scope === 'user' ? path.join(userClaude, 'settings.json') : path.join(cwd, '.claude', 'settings.json');
@@ -331,9 +333,9 @@ function setupPlugins(scopes, cwd) {
     else if (!run('claude', ['plugin', 'marketplace', 'add', source]).ok) fail(`marketplace ${name}`, `run: claude plugin marketplace add ${source}`);
   }
   const installed = claudeJson('plugin', 'list') ?? [];
-  // Whether Ingot itself (or the claude-setup plugins before it) is installed at a scope. Only that marks a setup as
-  // ours: the other plugins in plugins.txt are popular, and the user may have installed them on their own.
-  const ingotAt = (scope) => installed.some((i) => (i.id === 'ingot@ingot' || i.id.endsWith('@claude-setup')) &&
+  // Whether Ingot itself (either half, or the claude-setup plugins before it) is installed at a scope. Only that marks a
+  // setup as ours: the other plugins in plugins.txt are popular, and the user may have installed them on their own.
+  const ingotAt = (scope) => installed.some((i) => (OURS.includes(i.id) || i.id.endsWith('@claude-setup')) &&
     isInstalled(installed, i.id, scope, cwd));
   // A PC-wide setup (from --user, or versions before per-project installs) is kept up to date too.
   if (!scopes.includes('user') && ingotAt('user')) scopes.push('user');
@@ -345,9 +347,10 @@ function setupPlugins(scopes, cwd) {
     const enabled = settings.enabledPlugins ?? {};
     // claude would rewrite a settings file we could not parse; that file is already reported.
     if (unreadable.has(file) || !writable(file)) continue;
-    // --remove leaves "ingot@ingot": false in a project while Ingot is still on PC-wide; installing again turns it back on.
+    // --remove leaves both halves false in a project while Ingot is still on PC-wide; installing again turns them back on.
+    // A project that switched off only the advice half (skills only) keeps that choice.
     if (scope === 'project' && enabled['ingot@ingot'] === false) {
-      delete enabled['ingot@ingot'];
+      for (const p of OURS) delete enabled[p];
       writeJson(file, settings);
     }
     // Plugins this setup used to ship: remove them so an update leaves no leftovers, but only where it was set up.
@@ -445,7 +448,7 @@ function remove(scope, cwd) {
         fail(p, `run: claude plugin uninstall ${p} --scope ${scope}`);
       }
     }
-    pcWide = scope === 'project' && isInstalled(installed, 'ingot@ingot', 'user', cwd);
+    pcWide = scope === 'project' && OURS.some((p) => isInstalled(installed, p, 'user', cwd));
     // Machine-wide removal also forgets the third-party marketplaces this setup added, unless a project still uses them
     // (removing a marketplace uninstalls its plugins in every project).
     const known = scope === 'user' ? new Set((claudeJson('plugin', 'marketplace', 'list') ?? []).map((m) => m.name)) : new Set();
@@ -464,7 +467,7 @@ function remove(scope, cwd) {
   const ours = readJson(path.join(repo, 'settings.json'));
   for (const p of readList('plugins.txt')) delete settings.enabledPlugins?.[p];
   // With Ingot also on PC-wide, switch it off here explicitly; the other plugins stay as the PC-wide setup has them.
-  if (pcWide) (settings.enabledPlugins ??= {})['ingot@ingot'] = false;
+  if (pcWide) for (const p of OURS) (settings.enabledPlugins ??= {})[p] = false;
   for (const [name] of markets()) delete settings.extraKnownMarketplaces?.[name];
   for (const k of Object.keys(settings.env ?? {})) if (k in (ours.env ?? {}) || /^(INGOT|CLAUDE_SETUP)_/.test(k)) delete settings.env[k];
   if (JSON.stringify(settings.spinnerTipsOverride) === JSON.stringify(ours.spinnerTipsOverride)) delete settings.spinnerTipsOverride;

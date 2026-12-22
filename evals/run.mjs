@@ -48,7 +48,9 @@ fs.mkdirSync(results, { recursive: true });
 // Returns the plugin folder to evaluate: a copy of ours, or the third-party plugin cloned at its pinned tag.
 function pluginDir(suite, tmp) {
   if (suite === 'ingot') {
+    // Ingot ships as two plugins (advice and skills) that always install together; eval one merged copy of both.
     const dest = path.join(tmp, 'ingot');
+    fs.cpSync(path.join(repo, 'plugins', 'ingot-advice'), dest, { recursive: true });
     fs.cpSync(path.join(repo, 'plugins', 'ingot'), dest, { recursive: true });
     return dest;
   }

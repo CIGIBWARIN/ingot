@@ -27,7 +27,7 @@ If it's still unclear, ask one question: what is this project for, and who is it
 
 ## 3. Write or trim CLAUDE.md (60 lines at most)
 
-Include only what Claude can't infer: one line on what the project is and who it's for; the verified commands or workflow steps; a map of the top-level folders, one line each; conventions that differ from the defaults; and known gotchas. Every rule and workflow step must be stated in the project's files, or be a command you ran. Anything you only inferred, even from folder names (such as "drafts move to published when done"), stays out of CLAUDE.md; ask about it in the report instead.
+Include only what Claude can't infer: one line on what the project is and who it's for; the verified commands or workflow steps, with the check command first; conventions that differ from the defaults or from what the code shows; code Claude shouldn't copy (legacy or workaround folders); and known gotchas. Leave out folder tours and architecture overviews, since Claude reads the repo, and in a controlled study they didn't help. A rule that must never be broken is better as a check or hook; suggest one in the report. Every rule and workflow step must be stated in the project's files, or be a command you ran. Anything you only inferred, even from folder names (such as "drafts move to published when done"), stays out of CLAUDE.md; ask about it in the report instead.
 
 If a CLAUDE.md, `.claude/CLAUDE.md` or `AGENTS.md` already exists, edit that file. Keep the user's own rules, and delete stale, duplicated or obvious lines.
 

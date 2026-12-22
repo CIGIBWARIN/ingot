@@ -16,7 +16,7 @@ description: Update Ingot, Claude Code, the plugins and shared tools, clear left
 
 - **With a CLAUDE.md:**
   - run each command it lists, and fix any that fail
-  - remove lines about files or folders that no longer exist
+  - remove lines about files or folders that no longer exist, and folder tours or overviews Claude could learn by reading the code
   - keep the user's own rules
 - **No CLAUDE.md, or Claude was never tuned here:** offer `/ingot:specialize`.
 - **Afterwards:** create or refresh the empty file `.claude/.ingot-checked`.

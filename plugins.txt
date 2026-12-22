@@ -2,6 +2,7 @@
 context7@claude-plugins-official
 humanizer@humanizer
 ingot@ingot
+ingot-advice@ingot
 pyright-lsp@claude-plugins-official
 security-guidance@claude-plugins-official
 taste-skill@taste-skill

@@ -40,6 +40,7 @@ Then list the commands, one line each:
 - `/ingot:delegate` runs one task across several projects and checks each result
 - `/ingot:build-to-target` builds to a target and checks the result
 - `/ingot:launch-check` runs a website pre-launch check
+- `/ingot:advice` vets a tip or video and applies what holds up
 - `/ingot:compliance` checks legal, privacy, security, accessibility and licence gaps
 - `/ingot:settings` changes the reply style and coaching level
 - `/ingot:update` refreshes everything

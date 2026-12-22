@@ -22,16 +22,20 @@ Goal: one install that keeps Claude Code at its best for coding, content, agenti
    - If a built-in is worth pointing users to, propose a coach line or a spinner tip in `settings.json`.
 4. **Context cost:**
    - Run `claude plugin details <id>` for each plugin in `plugins.txt`.
-   - Measure the hook-injected text: `plugins/ingot/rules.md`, `coach/*.md`, `style/*.md` and `categories/*.md`.
+   - Measure the hook-injected text: `plugins/ingot-advice/rules.md`, `coach/*.md`, `style/*.md` and `categories/*.md`.
    - Propose trimming anything heavy that doesn't earn its place. Rules should state judgement, not long checklists.
 5. **Resources:** look at the official marketplace and popular community skills for free options with no account requirement that clearly beat something here.
    - Core is only for things nearly every session uses. Niche items go in `plugins/ingot/skills/specialize/packs.md`.
    - Check that every pack in `packs.md` still installs.
-6. **Compliance rules:** open `plugins/ingot/skills/compliance/reference.md`. Re-check each row against its source link, update anything that changed (thresholds, dates, new rules), and set the date at the top. Never change a rule without a source.
-7. **Apply and validate:** show the proposed changes as a list and apply the ones approved.
+6. **Advice library** (`plugins/ingot-advice/advice/`):
+   - Re-read the official sources it cites (Claude Code best practices and docs, Anthropic's engineering posts) for changes since the date at the top of `README.md`. Update entries that changed and set the date.
+   - Search for new well-regarded advice and studies since then, and vet each with `/ingot:advice` (it grades and files them).
+   - Propose promoting an entry to the always-on files only if it's **solid**, nearly every session needs it, and an eval shows it changes behaviour. Give its token cost. Demote always-on lines whose entry was downgraded.
+7. **Compliance rules:** open `plugins/ingot/skills/compliance/reference.md`. Re-check each row against its source link, update anything that changed (thresholds, dates, new rules), and set the date at the top. Never change a rule without a source.
+8. **Apply and validate:** show the proposed changes as a list and apply the ones approved.
    - Run `claude plugin validate .`.
-   - Test the hooks by piping sample JSON into `node plugins/ingot/hooks/*.mjs`.
+   - Test the hooks by piping sample JSON into `node plugins/ingot-advice/hooks/*.mjs`.
    - Run `node --check setup.mjs`.
    - If rules, coaching or skills changed, run `node evals/run.mjs ingot`.
    - Commit and push only when the user says so. Pushing `main` reaches no users.
-8. **Release:** when `node evals/check.mjs`, the GitHub check and the affected evals pass, and the user says to release, run `git push origin main:stable`. Users get it the next time they run the install line or `/ingot:update`.
+9. **Release:** when `node evals/check.mjs`, the GitHub check and the affected evals pass, and the user says to release, run `git push origin main:stable`. Users get it the next time they run the install line or `/ingot:update`.

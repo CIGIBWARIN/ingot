@@ -8,20 +8,20 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const repo = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-const hooks = path.join(repo, 'plugins', 'ingot', 'hooks');
+const hooks = path.join(repo, 'plugins', 'ingot-advice', 'hooks');
 const problems = [];
 const check = (ok, what) => { if (!ok) problems.push(what); };
 const lines = (f) => fs.readFileSync(path.join(repo, f), 'utf8').split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
 
 // Syntax of every script.
-for (const f of ['setup.mjs', 'evals/run.mjs', 'evals/check.mjs', ...fs.readdirSync(hooks).map((h) => `plugins/ingot/hooks/${h}`)]) {
+for (const f of ['setup.mjs', 'evals/run.mjs', 'evals/check.mjs', ...fs.readdirSync(hooks).map((h) => `plugins/ingot-advice/hooks/${h}`)]) {
   if (!f.endsWith('.mjs')) continue;
   const r = spawnSync(process.execPath, ['--check', path.join(repo, f)], { encoding: 'utf8' });
   check(r.status === 0, `${f} has a syntax error: ${r.stderr.trim().split('\n')[0]}`);
 }
 
 // JSON files Claude Code or the installer read.
-for (const f of ['settings.json', 'package.json', '.claude-plugin/marketplace.json', 'plugins/ingot/.claude-plugin/plugin.json', 'plugins/ingot/hooks/hooks.json']) {
+for (const f of ['settings.json', 'package.json', '.claude-plugin/marketplace.json', 'plugins/ingot/.claude-plugin/plugin.json', 'plugins/ingot-advice/.claude-plugin/plugin.json', 'plugins/ingot-advice/hooks/hooks.json']) {
   try { JSON.parse(fs.readFileSync(path.join(repo, f), 'utf8')); } catch (e) { problems.push(`${f} is not valid JSON: ${e.message}`); }
 }
 
@@ -29,6 +29,33 @@ for (const f of ['settings.json', 'package.json', '.claude-plugin/marketplace.js
 const markets = new Set(lines('marketplaces.txt').map((l) => l.split(/\s+/)[0]));
 for (const p of lines('plugins.txt')) check(markets.has(p.split('@')[1]), `plugins.txt: ${p} has no marketplace in marketplaces.txt`);
 for (const p of lines('retired.txt')) check(!lines('plugins.txt').includes(p), `${p} is in both plugins.txt and retired.txt`);
+
+// Both halves of Ingot are in the marketplace, at a folder that exists, and in the install list.
+const market = JSON.parse(fs.readFileSync(path.join(repo, '.claude-plugin', 'marketplace.json'), 'utf8'));
+for (const name of ['ingot', 'ingot-advice']) {
+  const entry = market.plugins.find((p) => p.name === name);
+  check(entry && fs.existsSync(path.join(repo, entry.source, '.claude-plugin', 'plugin.json')), `marketplace.json: ${name} is missing or its folder has no plugin.json`);
+  check(lines('plugins.txt').includes(`${name}@ingot`), `plugins.txt: ${name}@ingot is missing`);
+}
+check(!fs.existsSync(path.join(repo, 'plugins', 'ingot', 'hooks')), 'the skills plugin has hooks; always-on parts belong in ingot-advice');
+check(!fs.existsSync(path.join(repo, 'plugins', 'ingot-advice', 'skills')), 'the advice plugin has skills; commands belong in ingot');
+
+// Advice library: every entry has a grade and sources, and every local link and #anchor resolves.
+const lib = path.join(repo, 'plugins', 'ingot-advice', 'advice');
+const anchor = (h) => h.toLowerCase().replace(/[^\w\- ]/g, '').trim().replace(/ /g, '-');
+for (const f of fs.readdirSync(lib).filter((f) => f.endsWith('.md'))) {
+  const text = fs.readFileSync(path.join(lib, f), 'utf8');
+  for (const entry of f === 'README.md' ? [] : text.split(/^### /m).slice(1)) {
+    const title = entry.split('\n')[0];
+    check(/\*\*Grade:\*\* (solid|plausible|unproven|contradicted)/.test(entry), `advice/${f}: "${title}" has no valid grade`);
+    check(/\*\*Sources:\*\* .*https?:\/\//.test(entry), `advice/${f}: "${title}" has no source link`);
+  }
+  for (const [, target, hash] of text.matchAll(/\]\(([\w.-]+\.md)(?:#([\w-]+))?\)/g)) {
+    const dest = path.join(lib, target);
+    if (!fs.existsSync(dest)) { problems.push(`advice/${f}: link to missing ${target}`); continue; }
+    if (hash) check(fs.readFileSync(dest, 'utf8').split('\n').filter((l) => l.startsWith('#')).some((l) => anchor(l.replace(/^#+ /, '')) === hash), `advice/${f}: ${target}#${hash} has no such heading`);
+  }
+}
 
 // Hooks, run the way Claude Code runs them, in a throwaway code project.
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ingot-check-'));
@@ -54,6 +81,12 @@ for (const [surface, expect, absent] of [['cli', '`/plan <task>`', 'mode menu'],
   }
 }
 check(hook('session-rules.mjs', ['SubagentStart'], {}).includes('## Working rules'), 'subagent hook: no rules');
+// The rules name the advice library, and coaching finds the pack list in the skills plugin, both as real paths.
+for (const [what, file] of [['advice library', 'README.md'], ['pack list', '']]) {
+  const c = hook('session-rules.mjs', [], { source: 'startup' });
+  const p = what === 'pack list' ? c.match(/`([^`]*packs\.md)`/)?.[1] : c.match(/advice library \(`([^`]+)`/)?.[1];
+  check(p && fs.existsSync(path.join(p, file)), `session hook: the ${what} path is missing or doesn't exist (${p})`);
+}
 check(hook('session-rules.mjs', [], { source: 'startup' }).includes('/ingot:start'), 'session hook: no /ingot:start offer in an untuned project');
 check(!hook('session-rules.mjs', [], { source: 'clear' }).includes('/ingot:start'), 'session hook: offer repeated after /clear');
 const docGuard = (name) => hook('doc-guard.mjs', [], { tool_input: { file_path: path.join(tmp, name) }, tool_response: { type: 'create' } });
