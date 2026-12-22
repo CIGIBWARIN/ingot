@@ -30,6 +30,8 @@ const localBin = path.join(os.homedir(), '.local', 'bin');
 const localYtDlp = path.join(localBin, 'yt-dlp');
 // Claude Code's native installer (on every OS) and our yt-dlp land in ~/.local/bin, which may not be on PATH yet.
 process.env.PATH = `${localBin}${path.delimiter}${process.env.PATH}`;
+// run() goes through cmd.exe, which would otherwise start a claude.cmd or powershell.cmd planted in the project folder.
+if (isWin) process.env.NoDefaultCurrentDirectoryInExePath = '1';
 
 // Everything that didn't work, as item -> how to fix it; printed together at the end.
 const failures = new Map();

@@ -92,6 +92,73 @@ fs.writeFileSync(path.join(root, 'none.jsonl'), JSON.stringify({ message: { mode
 check(!notes2(), 'model notes: repeated once the model became known after the all-models notes');
 fs.rmSync(path.join(os.tmpdir(), `ingot-model-${sid2}`), { force: true });
 fs.rmSync(path.join(os.tmpdir(), `ingot-model-${sid}`), { force: true });
+// setup.mjs, run for real against a throwaway home: every command it may call is a stub, so nothing on this PC changes.
+const win = process.platform === 'win32';
+const fake = path.join(root, 'fake.mjs');
+fs.writeFileSync(fake, `import fs from 'node:fs';
+import path from 'node:path';
+const [name, ...a] = process.argv.slice(2);
+const home = process.env.HOME, stateFile = path.join(home, 'state.json');
+const state = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
+fs.appendFileSync(path.join(home, 'calls.log'), [name, ...a].join(' ') + '\\n');
+if (name === 'python3') console.log('True');
+if (name === 'claude') {
+  const scope = a[a.indexOf('--scope') + 1], here = scope === 'project' ? { projectPath: process.cwd() } : {};
+  const same = (i, id) => i.id === id && i.scope === scope && i.projectPath === here.projectPath;
+  if (a[1] === 'list') console.log(JSON.stringify(state.plugins));
+  else if (a[1] === 'marketplace') {
+    if (a[2] === 'list') console.log(JSON.stringify(state.markets));
+    if (a[2] === 'add') { const [repo, ref] = a[3].split('#'); state.markets.push({ name: state.names[repo], ref }); }
+    if (a[2] === 'remove') state.markets = state.markets.filter((m) => m.name !== a[3]);
+  } else if (a[1] === 'install') state.plugins.push({ id: a[2], scope, ...here });
+  else if (a[1] === 'uninstall') {
+    if (state.broken === a[2]) process.exit(1);
+    state.plugins = state.plugins.filter((i) => !same(i, a[2]));
+  }
+}
+fs.writeFileSync(stateFile, JSON.stringify(state));
+`);
+const stubbed = ['claude', 'git', 'python3', 'ffmpeg', 'yt-dlp', 'winget', 'powershell', 'pyright', 'typescript-language-server', 'tsc'];
+const names = Object.fromEntries(lines('marketplaces.txt').map((l) => l.split(/\s+/)).map(([n, s]) => [s.split('#')[0], n]));
+let boxes = 0;
+// A fresh home and project folder with the given plugins and marketplaces already installed.
+function box({ plugins = [], markets = [], settings } = {}) {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(root, `box${boxes++}-`)));
+  const home = path.join(dir, 'home'), project = path.join(dir, 'project'), bin = path.join(home, '.local', 'bin');
+  fs.mkdirSync(bin, { recursive: true });
+  fs.mkdirSync(project);
+  for (const name of stubbed) {
+    if (win) fs.writeFileSync(path.join(bin, `${name}.cmd`), `@"${process.execPath}" "${fake}" ${name} %*\r\n`);
+    else fs.writeFileSync(path.join(bin, name), `#!/bin/sh\nexec "${process.execPath}" "${fake}" ${name} "$@"\n`, { mode: 0o755 });
+  }
+  const state = path.join(home, 'state.json');
+  const at = plugins.map(([id, scope]) => ({ id, scope, ...(scope === 'project' && { projectPath: project }), ...(scope === 'other' && { scope: 'project', projectPath: path.join(dir, 'other') }) }));
+  fs.writeFileSync(state, JSON.stringify({ plugins: at, markets: markets.map((name) => ({ name })), names }));
+  const projectSettings = path.join(project, '.claude', 'settings.json');
+  if (settings) {
+    fs.mkdirSync(path.dirname(projectSettings));
+    fs.writeFileSync(projectSettings, JSON.stringify(settings));
+  }
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(path|NoDefaultCurrentDirectoryInExePath|XDG_CONFIG_HOME|CLAUDE_CONFIG_DIR|SUDO_USER)$/i.test(k)));
+  Object.assign(env, { HOME: home, USERPROFILE: home, APPDATA: path.join(home, 'AppData'), PATH: win ? `${bin};${path.join(process.env.SystemRoot, 'System32')}` : `${bin}:/usr/bin:/bin` });
+  return {
+    home, project,
+    setup: (...args) => spawnSync(process.execPath, [path.join(repo, 'setup.mjs'), ...args], { cwd: project, env, encoding: 'utf8' }),
+    calls: () => fs.existsSync(path.join(home, 'calls.log')) ? fs.readFileSync(path.join(home, 'calls.log'), 'utf8') : '',
+    state: () => JSON.parse(fs.readFileSync(state, 'utf8')),
+    settings: (file = projectSettings) => fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null,
+  };
+}
+
+// Windows looks in the current folder before PATH: a program planted in the project must not run.
+if (win) {
+  const b = box();
+  const marker = path.join(b.home, 'planted');
+  fs.writeFileSync(path.join(b.project, 'powershell.cmd'), `@echo ran>>"${marker}"\r\n`);
+  b.setup('--no-tools', '--no-plugins');
+  check(!fs.existsSync(marker), 'setup: ran a program planted in the project folder');
+}
+
 fs.rmSync(root, { recursive: true, force: true });
 
 if (problems.length) {
