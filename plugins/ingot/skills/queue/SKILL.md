@@ -18,7 +18,7 @@ In the project's CLAUDE.md:
 - Cap: 3
 ```
 
-If it is missing, draft it from the repo, show it, and ask before writing it. Never guess a ship or deploy policy: with none recorded, open a PR and stop there.
+If it is missing, draft it from the repo, show it, and ask before writing it. Never guess a ship or deploy policy: with none recorded, commit on the branch, push nothing, and ask in the report.
 
 ## 2. One item at a time
 
