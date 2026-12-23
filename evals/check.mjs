@@ -160,6 +160,10 @@ git(work, 'fetch', '-q');
 check(!start('startup').includes('Unpushed'), 'session hook: unpushed line in a clean repo');
 // Every /ingot: command named anywhere exists.
 const commands = fs.readdirSync(path.join(repo, 'plugins', 'ingot', 'skills'));
+for (const f of ['README.md', 'plugins/ingot/skills/help/SKILL.md']) {
+  const text = fs.readFileSync(path.join(repo, f), 'utf8');
+  for (const c of commands) check(text.includes(`\`/ingot:${c}\``), `${f}: the command list is missing /ingot:${c}`);
+}
 for (const f of ['README.md', 'settings.json', 'setup.mjs', '.claude/skills/maintain/SKILL.md', ...fs.readdirSync(path.join(repo, 'plugins'), { recursive: true }).filter((f) => /\.(md|mjs)$/.test(f)).map((f) => path.join('plugins', f))]) {
   for (const [, c] of fs.readFileSync(path.join(repo, f), 'utf8').matchAll(/\/ingot:([a-z-]+)/g)) check(commands.includes(c), `${f}: /ingot:${c} does not exist`);
 }

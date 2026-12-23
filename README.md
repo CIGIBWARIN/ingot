@@ -48,6 +48,7 @@ Type these inside Claude. You only need the first one.
 | `/ingot:improve` | Finds what slows a project down and fixes what you approve. Give it a tip, post or video and it checks whether it's true first |
 | `/ingot:settings` | Changes how Ingot behaves. `/ingot:settings tune` sets Claude up for this project |
 | `/ingot:update` | Updates everything and finds leftovers |
+| `/ingot:help` | Lists these commands. Add a name, such as `/ingot:help check`, to hear more about one |
 
 You can also just ask in your own words, and Claude uses the command that fits.
 
