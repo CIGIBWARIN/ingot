@@ -44,5 +44,5 @@ Claude reads far more of the code than of CLAUDE.md, and it copies what it reads
 
 ### Prefer simple, explicit code
 **Grade:** plausible (single source). **Why:** plain functions, plain SQL and stable, popular dependencies are easier for Claude to read and imitate correctly, and better covered by its training. **Cost:** some boilerplate.
-**Do it:** choose the boring option when two work equally. **In Ingot:** working rule "Simplest thing that fully works".
+**Do it:** choose the boring option when two work equally. **In Ingot:** working rule "Write little".
 **Sources:** Armin Ronacher, [Agentic coding recommendations](https://lucumr.pocoo.org/2025/6/12/agentic-coding/) (Jun 2025).

@@ -84,7 +84,7 @@ Ingot works the same way in both, because they share the same settings, plugins 
 
 | | Terminal (`claude`) | Desktop app (Code tab) |
 |---|---|---|
-| Tips | name slash commands, such as `/plan`, `/clear` and `/model` | name the app's menus and shortcuts instead, such as the mode menu (Ctrl+Shift+M), New session (Ctrl+N) and the model picker |
+| Tips | name slash commands, such as `/plan` and `/clear` | name the app's own menu where it has one, such as the mode menu (Ctrl+Shift+M) for planning |
 | Spinner tips while Claude works | shown | not shown |
 | Updating Claude Code | `claude update` (or `/ingot:update`) | Help > Check for Updates (Claude > Check for Updates on a Mac); the app has its own copy |
 | Screenshots | paste with Ctrl+V (Alt+V on Windows) | drag them in or use the + button |
@@ -117,20 +117,23 @@ With `auto`, a folder with code counts as coding, and any other folder loads no 
 
 | What is sent | About tokens |
 |---|---|
-| Session start, a folder without code | 1,100 |
-| Session start, a code project | 1,300 |
-| Session start, every type at once | 1,600 |
+| Session start, a folder without code | 1,200 |
+| Session start, a code project | 1,400 |
+| Session start, every type at once | 1,800 |
+| The list of skills and agents, Ingot's and the plugins' | 1,050 |
 | Each helper agent | 200 |
+
+The skill list comes on top of every session start. Context7 also adds its own instructions and tools, which aren't counted here; `/ingot:settings tune` turns off what a project can't use.
 
 **Long sessions.** When Claude Code summarizes a long chat, at any size you set with `/autocompact`, Ingot tells the summary to keep your limits and approvals word for word, what was decided and tried, and where the work stands. Afterwards Claude gets the rules again plus the project's real state, and checks both before going on.
 
 **Model notes.** Each model has its own habits, so Ingot adds two or three lines for the exact version answering, from Anthropic's guide for it. A newer model gets nothing until its note is written.
 
-**Guard.** Before a command that loses work or prints secrets, Claude Code asks you, says what is lost and names a safer command. It covers force pushes, `reset --hard`, `clean -f`, `--no-verify`, Docker volumes, dropping databases, formatting disks, wide recursive deletes, and printing `.env` files or tunnel credentials, also inside `ssh` and command chains. It is a seat belt, not a lock: a script or an unusual spelling gets past it.
+**Guard.** Before a command that loses work or prints secrets, Claude Code asks you, says what is lost and names a safer command. It covers force pushes, `reset --hard`, `clean -f`, `--no-verify`, Docker volumes, dropping databases, formatting disks, deleting a home or system folder, the folder you are in, or a whole project in a usual place such as `~/projects` (also through a variable, or a list piped into the delete), and printing `.env` files or tunnel credentials, also inside `ssh` and command chains. It is a seat belt, not a lock: a script, an unusual spelling, or a folder named directly after a `cd` gets past it.
 
 **Offers.** Claude offers `/ingot:start` once per new session in a folder Ingot hasn't set up. Say no and it doesn't ask again there. It also mentions commits that exist only on your PC.
 
-**While you work,** code projects also get type errors after each edit, warnings about risky code, a review of each commit, and a reminder when Claude creates a stray summary file.
+**While you work,** code projects also get type errors after each edit, warnings about risky code, a review of each commit, and a reminder when Claude creates a document you may not need, such as `IMPLEMENTATION_SUMMARY.md`.
 
 ## What's included
 
@@ -145,7 +148,7 @@ With `auto`, a folder with code counts as coding, and any other folder loads no 
 | `pyright-lsp`, `typescript-lsp` | Type errors after each edit, for Python and TypeScript/JavaScript. |
 | [taste-skill](https://github.com/Leonxlnx/taste-skill) | Art direction for web pages and app screens, checked in a real browser. |
 
-**Third-party plugins are pinned** to releases that passed Ingot's evals (`evals/`). Ingot never edits them; it only decides when they load. A new release is adopted only after its evals pass again.
+**Watch, humanizer and taste-skill are pinned** to releases that passed Ingot's evals (`evals/`), and a new release is adopted only after its evals pass again. The other four (`context7`, `security-guidance` and the two `-lsp` plugins) come from Anthropic's plugin list, which has no releases to pin, so they follow its latest version. Ingot never edits any of them; it only decides when they load.
 
 **Optional packs** go into individual projects. `/ingot:settings tune` suggests them:
 

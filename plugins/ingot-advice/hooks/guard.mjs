@@ -1,16 +1,72 @@
 // PreToolUse(Bash|PowerShell): ask before a command that loses work or prints secrets. It never denies, and it is a seat
 // belt against accidents, not a security boundary. INGOT_GUARD=off disables it.
 import fs from 'node:fs';
+import { posix as path } from 'node:path';
 
 const DB_CLIENT = /(^|[\s/])(psql|mysql|mariadb|sqlite3|sqlcmd|invoke-sqlcmd|cockroach|clickhouse-client|d1 execute)($|\s)/i;
 const SECRET = /((^|[\\/])(?!.*\.(example|sample|template|dist|defaults|d\.ts)$)([\w.-]*\.env|\.env\.[\w.-]+)$)|cloudflared[\\/].*\.(json|pem)$/i;
 // Git and GNU tools accept a long option cut short, so --har counts as --hard.
 const has = (a, short, long) => a.some((x) => (x.length > 2 && x.startsWith('--') && long?.startsWith(x)) || (short && new RegExp(`^-[a-zA-Z]*${short}`).test(x)));
-// A delete target that could take far more than was meant: a root, home, drive, parent, bare wildcard or variable.
-const wide = (t) => {
-  const p = t.replace(/\\/g, '/').replace(/\/{2,}/g, '/').replace(/(.)\/$/, '$1');
-  return /[$%]|(^|\/)\.\.(\/|$)/.test(p) || /^(\.\/)?(\*|\*\.\*|\.\*|\.)$/.test(p) ||
-    /^(\/|~|\/[^/]+|[a-z]:|\/(mnt\/)?[a-z]|(\/(mnt\/)?[a-z]|[a-z]:)?\/(users|home)(\/[^/]+)?|(\/mnt)?\/[a-z]\/[^/]*\*)(\/\*)?$/i.test(p);
+// Folders a build or install puts back.
+const REBUILT = /^(node_modules|dist|build|out|target|bin|obj|coverage|__pycache__|\.next|\.cache|\.turbo|\.venv|venv|\.pytest_cache)$/i;
+// Any other variable could hold anything, or be empty.
+const KNOWN = [
+  [/^(\$pwd|\$\{pwd\}|\$\(pwd\)|`pwd`|%cd%|\$psscriptroot|\$\(git rev-parse --show-toplevel\))(?=\/|$)/i, '.'],
+  [/^(\$(TE?MP|TMPDIR|RUNNER_TEMP)|\$\{(TE?MP|TMPDIR|RUNNER_TEMP)\}|\$[eE][nN][vV]:[tT][eE]?[mM][pP]|%[tT][eE]?[mM][pP]%)(?=\/|$)/, '/tmp'],
+  [/^(\$home|\$\{home\}|\$env:(home|userprofile)|%userprofile%)(?=\/|$)/i, '~'],
+];
+const WIDE = [
+  /^(\/|\/[^/]+)$/,
+  // A home folder and what sits directly in it.
+  /^(~[^/]*|\/root|([a-z]:|\/(mnt\/)?[a-z])?\/(users|home)\/[^/]+)(\/onedrive[^/]*)?(\/(?!(\.cache|\.npm|node_modules)$)[^/]+)?$/i,
+  // One project or one folder of documents inside it.
+  /^(~[^/]*|\/root|([a-z]:|\/(mnt\/)?[a-z])?\/(users|home)\/[^/]+)\/((onedrive[^/]*|documents|desktop|pictures|music|videos|movies|projects?|code|source|src|repos?|dev|work|workspaces?|git|github|sites)\/)+(?!(node_modules|dist|build|out|target)$)[^/]+$/i,
+  // A drive and what sits directly on it.
+  /^([a-z]:|\/(mnt\/)?[a-z])(\/[^/]+)?$/i,
+  /^([a-z]:|\/(mnt\/)?[a-z])\/(windows(?!\/temp\/)|program files[^/]*|programdata)\//i,
+  /^\/(etc|boot|var\/lib(?!\/apt\/lists))(\/|$)|^\/usr(?!\/local\/go$)(\/[^/]+){1,2}$|^\/(opt|srv|var|mnt|media|volumes)\/(?!tmp$)[^/]+$|^\/(media|volumes)\/[^/]+\/[^/]+$/i,
+];
+// A delete target that could take far more than was meant. vars: what this command set its variables to.
+const wide = (t, vars = new Map()) => {
+  let p = t.replace(/\\/g, '/');
+  p = p.replace(/^\$(\w+|\{\w+\})(?=\/|$)/, (v, _, at) => {
+    const value = vars.get(v.replace(/\W/g, '').toLowerCase());
+    // Not $T/*, which is /* when mktemp fails.
+    if (/^(\$\(|`)\s*mktemp\b/.test(value)) return /^\/+\*/.test(p.slice(at + v.length)) ? '$' : '/tmp/t';
+    return value?.replace(/\\/g, '/') ?? v;
+  });
+  for (const [known, folder] of KNOWN) p = p.replace(known, folder);
+  if (/[$%`]/.test(p)) return true;
+  // A network share and what sits directly in it.
+  if (/^\/\/[^/]+(\/[^/]+){1,2}\/*(\*|\*\.\*)?$/.test(p)) return true;
+  p = path.normalize(p.replace(/\/{2,}/g, '/')).replace(/(.)\/$/, '$1').replace(/\/(\*|\*\.\*)$/, '') || '/';
+  if (/^(\*|\*\.\*|\.\*|\.|(\.\.\/)*\.\.)$/.test(p)) return true;
+  if (p.startsWith('../')) return !p.split('/').some((x) => REBUILT.test(x));
+  if (/(^|\/)\.git(\/(objects|refs))?$/.test(p)) return !/^(\/private)?\/(tmp|var\/(tmp|folders))\//.test(p);
+  return WIDE.some((r) => r.test(p));
+};
+// Options, redirects and the values that follow them are not targets.
+const targetsOf = (a) => a.filter((x, i) => x !== '}' && !/^(-|\/\/?[sqf]$|[*&\d]?[<>])/i.test(x) && !/^([*&\d]?(>>?|<)|-(ea|erroraction|include|exclude|filter|depth))$/i.test(a[i - 1] ?? ''));
+// Whether a pipeline hands a delete everything in a wide folder.
+const wideSource = ({ source: [cmd = '', ...a], piped, vars, xargs }) => {
+  const program = name(cmd);
+  const find = program === 'find';
+  const negated = (i) => [piped[i - 1], piped[i - 2]].some((y) => /^(-not|!)$/i.test(y));
+  // A size, a date or a yes/no property still matches nearly everything, so only a comparison of names counts.
+  const narrows = (x, i) => (/^(e?grep|rg|select-string|sls|findstr)$/i.test(name(x)) && !/^(-\w*v|--invert)|^-notmatch$/i.test(piped[i + 1] ?? ''))
+    || /^(tail|head|-empty)$/i.test(x)
+    || (/\.(starts|ends)with\b/i.test(x) && !/^(-not|!)$/i.test(piped[i - 1]) && !/^!/.test(x))
+    || ((find ? /^-(i?name|i?path|i?wholename|i?regex|mtime|mmin)$/.test(x)
+      : /^-(filter|include|skip|first|last)$/i.test(x) || (/^-[ci]?(match|like|eq|in)$/i.test(x) && /(^|\.)(name|fullname|basename|extension)$/i.test(piped[i - 1] ?? '')))
+      && !/^[.*+^$]*$/.test(piped[i + 1] ?? '') && !negated(i) && !(find ? false : negated(i - 1)));
+  if (piped.some(narrows)) return false;
+  if (cmd.startsWith('$')) return true;
+  const lists = /^(get-childitem|gci|ls|dir|get-item|gi|find)$/.test(program);
+  if (cmd.includes(',')) return [cmd, ...a].join('').split(',').some((x) => wide(x, vars));
+  if (!lists && !/^(echo|printf|write-output)$/.test(program)) return !xargs;
+  const end = find ? a.findIndex((x) => x.startsWith('-')) : -1;
+  const from = targetsOf(end < 0 ? a : a.slice(0, end));
+  return from.length ? from.some((x) => wide(x, vars)) : lists;
 };
 
 // [what matched and what is lost, safer command, test(program, args, context)]
@@ -34,9 +90,10 @@ const RULES = [
   ['this recursive delete can remove far more than intended', 'list the target first and name the exact folder', (p, a, c) => {
     const ps = /^(remove-item|ri|rm|del|rd|rmdir|erase)$/.test(p);
     const recurse = (p === 'rm' && has(a, '[rR]', '--recursive')) || (ps && a.some((x) => /^(-r(e(c(u(r(s(e)?)?)?)?)?)?(:\$true)?|\/\/?s)$/i.test(x)));
-    // Options, redirects and the values that follow them are not targets.
-    const targets = a.filter((x, i) => !/^(-|\/\/?[sqf]$|[*&\d]?[<>])/i.test(x) && !/^([*&\d]?(>>?|<)|-(ea|erroraction|include|exclude|filter))$/i.test(a[i - 1] ?? ''));
-    return recurse && (c.remote || targets.some(wide));
+    if (!recurse) return false;
+    const fromPipe = c.piped.length > 0 && (c.xargs || ps);
+    const targets = targetsOf(a).filter((x) => !(fromPipe && /^(\{\}|\$(_|psitem)(\.\w+)?)$/i.test(x)));
+    return c.remote || targets.some((x) => wide(x, c.vars)) || (!targets.length && fromPipe && wideSource(c));
   }],
   ['this prints secrets into the conversation', 'print only the key names, or open .env.example', (p, a) => {
     if (p === 'cloudflared') return a[0] === 'tunnel' && a[1] === 'token';
@@ -59,9 +116,9 @@ function parse(text, ps) {
   text = text.replace(/<<-?\s*(['"]?)([A-Za-z_][\w.-]*)\1([^\n]*)\n([\s\S]*?)\n\t*\2(?![\w])/g, (_, q, tag, rest, body) => ` \u0001${bodies.push(body) - 1} ${rest}`)
     .replace(/@(['"])\r?\n([\s\S]*?)\r?\n\1@/g, (_, q, body) => ` \u0001${bodies.push(body) - 1} `);
   const segments = [], subs = [];
-  let words = [], word = null, quote = '';
+  let words = [], word = null, quote = '', subshell = 0;
   const endWord = () => { if (word !== null) words.push(word); word = null; };
-  const endSegment = (op) => { endWord(); if (words.length) segments.push({ words, op }); words = []; };
+  const endSegment = (op) => { endWord(); if (words.length) segments.push({ words, op, subshell }); words = []; };
   for (let i = 0; i < text.length; i++) {
     const ch = text[i], next = text[i + 1] ?? '';
     if (quote === "'") { if (ch === "'") quote = ''; else word += ch; continue; }
@@ -89,7 +146,12 @@ function parse(text, ps) {
     } else if (quote) { if (ch === '"') quote = ''; else word += ch; }
     else if (ch === '"' || ch === "'") { quote = ch; word ??= ''; }
     else if (ch === '#' && word === null) { while (i + 1 < text.length && text[i + 1] !== '\n') i++; }
-    else if (/[;\n|()]/.test(ch) || (ch === '&' && next !== '>' && text[i - 1] !== '>')) endSegment(ch === '|' && next !== '|' ? '|' : ';');
+    // In PowerShell, brackets inside or in front of a pipeline belong to it: (gci x).FullName | ri
+    else if (ps && /[()]/.test(ch) && ((words.length || word !== null ? segments.at(-1)?.op : '') === '|' || (ch === ')' && /^(\.\w+)*[ \t]*\|(?!\|)/.test(text.slice(i + 1))))) endSegment('|');
+    else if (/[;\n|()]/.test(ch) || (ch === '&' && next !== '>' && text[i - 1] !== '>')) {
+      endSegment(ch === '|' && next !== '|' ? '|' : ';');
+      subshell = Math.max(0, subshell + (ch === '(') - (ch === ')'));
+    }
     else if (/\s/.test(ch)) endWord();
     else word = (word ?? '') + ch;
   }
@@ -98,18 +160,41 @@ function parse(text, ps) {
   return { segments, subs, bodies };
 }
 
-const WRAPPER = /^(sudo|doas|env|nohup|time|timeout|nice|command|exec|xargs|then|do|else|elif|if|while|!|\{|\}|&|\.|%|foreach-object)$|^\w+=/i;
+const WRAPPER = /^(sudo|doas|env|nohup|time|timeout|nice|command|exec|xargs|then|do|else|elif|if|while|!|\{|\}|\{\}|&|\.|%|foreach-object)$|^\w+=/i;
 const name = (w = '') => w.replace(/^.*[\\/]/, '').replace(/\.exe$/i, '').toLowerCase();
+
+const BLOCK = /^(if|then|else|elif|for|foreach|while|until|do|case|switch|function|try|trap|select)$|^\{|\{$/i;
+// Whether nothing else in the command can change the variable.
+const setOnce = (text, v, ps) => (ps
+  ? text.match(new RegExp(`\\$(\\w+:)?${v}\\s*([-+*/%]|\\?\\?)?=`, 'gi'))?.length === 1
+    && !new RegExp(`\\(\\s*\\$${v}\\s+in\\b|\\b(set-variable|sv|clear-variable)\\b|-(outvariable|ov)\\b|(^|[;\\n&{])\\s*\\.\\s`, 'i').test(text)
+  : text.match(new RegExp(`(?<![\\w-])${v}\\+?=`, 'gi'))?.length === 1
+    && !new RegExp(`\\b(read|readarray|mapfile|getopts|unset|printf\\s+-v|for|select)\\b[^;\\n]*\\b${v}\\b|(^|[;\\n&|])\\s*(source|eval|\\.)\\s`, 'i').test(text)
+    // Set in a pipe or in the background, or only if the command before it worked.
+    && !new RegExp(`\\b${v}=[^;\\n&|]*(\\|(?!\\|)|&(?!&))|(&&|\\|\\|)\\s*${v}=[^;\\n&|]*(;|\\n)`, 'i').test(text));
 
 function inspect(text, ps, remote = false, depth = 0) {
   if (depth > 5) return null;
   const { segments, subs, bodies } = parse(text, ps);
   for (const s of subs) { const hit = inspect(s, ps, remote, depth + 1); if (hit) return hit; }
-  let piped = [], client = false, fed = '';
-  for (const { words, op } of segments) {
+  let piped = [], source = [], client = false, fed = '';
+  let block = false;
+  const vars = new Map();
+  for (const { words, op, subshell } of segments) {
     const body = words.filter((w) => w[0] === '\u0001').map((w) => bodies[w.slice(1)]).join('\n');
     let w = words.filter((x) => x[0] !== '\u0001');
-    if (ps && /^\$[\w:]+$/.test(w[0]) && w[1] === '=') w = w.slice(2);
+    // Inside a block or a subshell the value may not be the one in force later.
+    block ||= BLOCK.test(w[0]);
+    const known = !block && !subshell;
+    if (ps && /^\$[\w:]+$/.test(w[0]) && w[1] === '=') {
+      const v = w[0].slice(1);
+      if (known && w.length === 3 && !/[,@[\]]|::|^\w+-\w+$/.test(w[2]) && setOnce(text, v, ps)) vars.set(v.toLowerCase(), w[2]);
+      w = w.slice(2);
+    } else if (!ps && known) {
+      const set = w.slice(/^(export|local|declare|readonly|typeset)$/.test(w[0]) ? 1 : 0).map((x) => /^(\w+)=([\s\S]*)/.exec(x));
+      // X=1 cmd sets X for cmd only, and an unquoted value with spaces is several paths.
+      if (set.every(Boolean)) for (const [, v, value] of set) if ((/^(\$\(|`)/.test(value) || !/\s/.test(value)) && setOnce(text, v, ps)) vars.set(v.toLowerCase(), value);
+    }
     // Skip wrappers and their options, e.g. sudo -u app timeout 30.
     let wrapped = false;
     while (w.length && (WRAPPER.test(w[0]) || (wrapped && /^(-|\d+[smhd]?$)/.test(w[0])))) {
@@ -147,9 +232,10 @@ function inspect(text, ps, remote = false, depth = 0) {
     if (/^(docker|podman)$/.test(program)) while (args[0]?.startsWith('-')) args = args.slice(/^(-H|-c|-l|--host|--context|--config|--log-level|--url|--connection)$/.test(args[0]) ? 2 : 1);
     // A commit, tag or stash message is text, not an option.
     if (program === 'git') args = args.filter((a, i) => !/^(-[a-zA-Z]*m|--message)$/.test(args[i - 1] ?? ''));
-    const c = { remote, body };
+    const c = { remote, body, piped, source, vars, xargs: words.some((x) => name(x) === 'xargs') };
     const rule = RULES.find(([, , test]) => test(program, args, c));
     if (rule) return rule;
+    if (!piped.length) source = w;
     // SQL may arrive through a pipe (echo ... | psql), so judge it once the whole pipeline has been read.
     piped.push(...words.map((x) => (x[0] === '\u0001' ? bodies[x.slice(1)] : x)));
     client ||= DB_CLIENT.test(/^(docker|podman|docker-compose|wsl|ssh|npx|pnpm|wrangler|supabase)$/.test(program) ? [program, ...args].join(' ') : program);

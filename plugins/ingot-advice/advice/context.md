@@ -9,7 +9,7 @@ Everything Claude has read, said and been told in a session sits in its context 
 
 ### After two failed corrections, restart with a better prompt
 **Grade:** solid. **Why:** failed attempts stay in context and anchor what comes next; a fresh start with what you learned beats a third correction. **Cost:** redoing some work.
-**Do it:** Esc as soon as it drifts; `/rewind` to undo the edits; then `/clear` and restate the task with the lesson. **In Ingot:** coaching (`/clear` after the same correction twice); working rule "Don't get stuck".
+**Do it:** Esc as soon as it drifts; `/rewind` to undo the edits; then `/clear` and restate the task with the lesson. **In Ingot:** coaching (`/clear` after two failed corrections); working rule "Don't get stuck".
 **Sources:** [Best practices](https://code.claude.com/docs/en/best-practices); HumanLayer, [Advanced context engineering for coding agents](https://github.com/humanlayer/advanced-context-engineering-for-coding-agents/blob/main/ace-fca.md); Geoffrey Huntley, [Ralph](https://ghuntley.com/ralph/) (Jul 2025).
 
 ### Keep CLAUDE.md short, and only what Claude can't find
@@ -24,7 +24,7 @@ Everything Claude has read, said and been told in a session sits in its context 
 
 ### Compact with a focus, and keep hard rules out of chat
 **Grade:** solid. **Why:** compaction is lossy: on one benchmark the first summary dropped about a third of a task's anti-cheating rules, and in real sessions "how to work" instructions were dropped about 6 times more often than "what to build". Project-root CLAUDE.md, auto memory and the plan are reloaded after compaction; instructions given only in chat are not. **Cost:** `/compact` is cheap while the prompt cache is warm, but after a long break it re-reads the whole history uncached; `/clear` costs nothing.
-**Do it:** `/compact keep the API changes and test commands`; a "Compact instructions" section in CLAUDE.md; anything that must survive goes in CLAUDE.md or a hook. **In Ingot:** Ingot's hook re-injects its rules after every compaction; coaching suggests `/compact <what to keep>`.
+**Do it:** `/compact keep the API changes and test commands`; a "Compact instructions" section in CLAUDE.md; anything that must survive goes in CLAUDE.md or a hook. **In Ingot:** Ingot's hook re-injects its rules after every compaction, and tells the summary what to keep.
 **Sources:** [Context window](https://code.claude.com/docs/en/context-window) ("What survives compaction", opened 2026-12-21); [Prompt caching](https://code.claude.com/docs/en/prompt-caching) (opened 2026-12-21); [Manage costs](https://code.claude.com/docs/en/costs); Salle et al., [Benchmarks Are Surprisingly Compaction-Friendly](https://arxiv.org/abs/2610.31778) (v2, Nov 2026, opened 2026-12-21; on [OpenReview](https://openreview.net/forum?id=Pgh3sGyW8M) as "Does Compaction Really Matter?", accepted at ICLR 2027).
 
 ### Pick a compaction size, and make work survive it

@@ -1,7 +1,7 @@
 ---
 name: start
 description: The one command to begin with. Starts a new project, sets Claude up for an existing one, or says where the work stands and what to do next. Use when the user says start, asks what to do here, "what's next?" or "where are we?", has a new idea, or accepts Ingot's offer.
-argument-hint: "[your idea, or nothing]"
+argument-hint: "[your idea, 'what's next?', or nothing]"
 ---
 
 # Start
@@ -11,6 +11,7 @@ Look at the folder (ignore dotfiles), then do the first row that fits. Say which
 | Folder | Do |
 |---|---|
 | Empty, or the user brings a new idea | **New project** |
+| Any, and the user asks what's next or where things are | **Where things stand** |
 | No `.claude/.ingot-checked` file | **Set up** |
 | Anything else | **Where things stand** |
 
@@ -34,6 +35,6 @@ Follow `${CLAUDE_SKILL_DIR}/../settings/tune.md`. If the project has clear probl
    - **Running:** work in progress
    - **Waiting on you:** decisions and failing checks
    - **Next:** the one thing you recommend, and why
-3. If `.ingot-checked` is over 30 days old, add one line offering `/ingot:update`.
+3. If `.claude/.ingot-checked` is missing, add one line offering `/ingot:settings tune`. If it's over 30 days old, offer `/ingot:update` instead.
 
 Never guess a state: say "unknown". Don't fetch, push, commit or delete to find out, and leave uncommitted files alone.

@@ -4,17 +4,17 @@ The advice repeated most often across official and independent sources: Claude c
 
 ### Give Claude a check it can run
 **Grade:** solid. **Why:** without a pass/fail signal Claude stops when the work looks finished, and the user becomes the test suite. With one, it loops on its own: change, run, read the failure, fix. The power user tips call this the single most impactful tip. **Cost:** setup work, and a weak check gives false confidence.
-**Do it:** one command for tests, types or lint, named near the top of CLAUDE.md; ask for "run the auth tests and keep going until they pass". **In Ingot:** working rule "Done means verified"; `/ingot:settings tune` finds and runs the real commands.
+**Do it:** one command for tests, types or lint, named near the top of CLAUDE.md; ask for "run the auth tests and keep going until they pass". **In Ingot:** working rule "Done means checked"; `/ingot:settings tune` finds and runs the real commands.
 **Sources:** [Best practices](https://code.claude.com/docs/en/best-practices); [Power user tips](https://support.claude.com/en/articles/14554000-advanced-claude-code-usage-tips); Anthropic, [Building effective agents](https://www.anthropic.com/engineering/building-effective-agents) (Dec 2024); Simon Willison, [Designing agentic loops](https://simonwillison.net/2025/Sep/30/designing-agentic-loops/) (Sep 2025); SWE-agent's ablation, where removing lint-on-edit cut the solve rate by 3 points ([Yang et al., 2024](https://arxiv.org/abs/2405.15793)).
 
 ### Ask for evidence, not "done"
 **Grade:** solid. **Why:** "all tests pass" is a claim; the command and its output are evidence, and faster to read than a re-run. For unattended runs it's the only evidence there is. **Cost:** a little more output per answer.
-**Do it:** "show me the command you ran and what it printed", or a screenshot; `/verify` runs the app and looks at it. **In Ingot:** "Done means verified" asks Claude to say what it ran and name what it couldn't verify.
+**Do it:** "show me the command you ran and what it printed", or a screenshot; `/verify` runs the app and looks at it. **In Ingot:** "Done means checked" asks Claude to say what it ran and name what it couldn't check.
 **Sources:** [Best practices](https://code.claude.com/docs/en/best-practices); [Power user tips](https://support.claude.com/en/articles/14554000-advanced-claude-code-usage-tips); Lauren Tan, [All Code Is Slop (Except Mine)](https://ai.engineer/code/2026/talks/lauren-tan) (AI Engineer CODE, Nov 2026), on evidence as the unit of review.
 
 ### Run the tests first, and write the failing test before the fix
 **Grade:** solid. **Why:** a passing baseline proves the environment works before Claude changes anything. Seeing a new test fail first makes it hard to write a test that can't fail. **Cost:** slower per change; Claude can still write weak tests.
-**Do it:** "run the tests first"; for a bug, "write a test that reproduces it, watch it fail, then fix". **In Ingot:** coding category ("a bug fix gets one test that reproduces the bug").
+**Do it:** "run the tests first"; for a bug, "write a test that reproduces it, watch it fail, then fix". **In Ingot:** coding category ("A bug fix gets one test that reproduces it").
 **Sources:** Simon Willison, [First run the tests](https://simonwillison.net/guides/agentic-engineering-patterns/first-run-the-tests/) and [Red/green TDD](https://simonwillison.net/guides/agentic-engineering-patterns/red-green-tdd/) (Feb 2026); [Best practices](https://code.claude.com/docs/en/best-practices).
 
 ### Test user-facing work like a user
@@ -24,7 +24,7 @@ The advice repeated most often across official and independent sources: Claude c
 
 ### Make "done" enforceable on long or unattended runs
 **Grade:** plausible (official, single source). **Why:** a Stop hook that exits with code 2 hands its message back to Claude as the reason it can't stop yet, so it keeps working until the check passes. **Cost:** capped at 8 blocks in a row by default; a check that never passes burns turns.
-**Do it:** a `Stop` hook running the type check or tests (`... 1>&2 || exit 2`), or `/goal <condition>`. **In Ingot:** on request; coaching mentions `/goal`.
+**Do it:** a `Stop` hook running the type check or tests (`... 1>&2 || exit 2`), or `/goal <condition>`. **In Ingot:** on request.
 **Sources:** [Best practices](https://code.claude.com/docs/en/best-practices); [Hooks guide](https://code.claude.com/docs/en/hooks-guide).
 
 ### Give each deployed project a deploy skill with a check script and gotchas

@@ -126,6 +126,16 @@ fs.mkdirSync(path.join(tmp, 'docs', 'archive', '2026-10-10'), { recursive: true 
 fs.writeFileSync(path.join(tmp, 'docs', 'STATUS.md'), '');
 check(!docGuard('docs/STATUS.md'), 'doc-guard: reminder in a docs/ folder the project maintains');
 check(!docGuard('docs/archive/2026-10-10/progress-notes.md'), 'doc-guard: reminder for an archived copy');
+for (const f of ['CHANGELOG.md', 'docs/architecture.md', 'docs/overview.md']) check(!docGuard(f), `doc-guard: reminder for ${f}`);
+for (const f of ['docs/IMPLEMENTATION_SUMMARY.md', 'ARCHITECTURE.md']) check(docGuard(f).includes('documentation file'), `doc-guard: no reminder for ${f}`);
+{
+  // Folders above the project don't count.
+  const inner = path.join(root, 'src', 'docs', 'app');
+  fs.mkdirSync(inner, { recursive: true });
+  fs.writeFileSync(path.join(inner, 'app.py'), '');
+  const r = spawnSync(process.execPath, [path.join(hooks, 'doc-guard.mjs')], { cwd: inner, input: JSON.stringify({ tool_input: { file_path: path.join(inner, 'README.md') }, tool_response: { type: 'create' } }), encoding: 'utf8' });
+  check(!r.stdout, 'doc-guard: judged a file by the folders above the project');
+}
 check(/asked, including any files or tests it names/.test(hook('session-rules.mjs', ['SubagentStart'], {})), 'subagent rules: helpers may not write the tests they were asked for');
 // A rules file that can't be read is reported, not swallowed.
 const broken = path.join(root, 'broken');
@@ -196,6 +206,33 @@ fs.rmSync(path.join(os.tmpdir(), `ingot-model-${sid2}`), { force: true });
 fs.rmSync(path.join(os.tmpdir(), `ingot-model-${sid}`), { force: true });
 // Guard: every pattern needs a command it asks about and a look-alike it stays silent on. ps: = the PowerShell tool.
 const ASK = [
+  "[ -d x ] && D=dist; rm -rf $D/*",
+  "D=dist | cat; rm -rf $D/*",
+  "ps:$d = @('C:\\Users\\me\\Documents', 'D:\\data'); Remove-Item $d -Recurse -Force",
+  "ps:$d = 'dist','C:\\Users\\me\\Documents'; Remove-Item $d -Recurse -Force",
+  "ps:$d = [Environment]::GetFolderPath('Desktop'); Remove-Item $d -Recurse -Force",
+  "ps:Get-Content paths.txt | ForEach-Object { Remove-Item $_ -Recurse -Force }",
+  "ps:'C:\\Users\\me\\Documents','D:\\data' | ForEach-Object { Remove-Item $_ -Recurse -Force }",
+  "ps:$t = 'dist'; if ($All) { $t = $env:USERPROFILE }; Remove-Item $t -Recurse -Force",
+  "ps:$t = 'dist'; $T += '\\..\\..'; Remove-Item $t -Recurse",
+  "ps:Get-ChildItem ~ | Where-Object { $_.PSIsContainer -eq $true } | ForEach-Object { Remove-Item $_.FullName -Recurse }",
+  "ps:Get-ChildItem ~ -Name | ForEach-Object { Remove-Item $_ -Recurse -Force }",
+  "ps:Remove-Item \"$HOME\\Documents\\Projects\" -Recurse -Force",
+  "DIR=dist npm run build && rm -rf $DIR/*",
+  "(cd a && D=build); rm -rf $D/*",
+  "DIRS=\"src /home/me/Documents\"; rm -rf $DIRS",
+  "D=dist; read -p 'dir? ' D; rm -rf \"$D\"",
+  "D=dist; D+=/../..; rm -rf $D",
+  "rm -rf ~/projects/myapp",
+  "rm -rf ../sibling/src",
+  'ps:$temp = Read-Host; Remove-Item "$temp\\Documents" -Recurse -Force',
+  "ps:Get-ChildItem | Where-Object { -not $_.Name.StartsWith('tmp') } | Remove-Item -Recurse -Force",
+  "ps:Get-ChildItem | Where-Object { !$_.Name.StartsWith('tmp') } | Remove-Item -Recurse -Force",
+  'tmp=$1; rm -rf "$tmp/data"', 'rm -rf "$tmp/lib"', 'TMP=~; rm -rf "$TMP/Documents"', 'tmp=$(mktemp -d); rm -rf "$tmp"/*', 'T=$(mktemp -d); for T in ~/*; do rm -rf "$T"; done', 'OUT=~/Documents; rm -rf "$OUT"',
+  'ls | grep -v keep | xargs rm -rf', 'find . -maxdepth 1 ! -name .git | xargs rm -rf',
+  'ps:Get-ChildItem -Path C:\\Users\\me\\Documents | ForEach-Object { Remove-Item $_.FullName -Recurse -Force }', 'ps:Get-ChildItem -Path $dir | Remove-Item -Recurse', 'ps:$tmp = "C:\\Users\\me"; Remove-Item "$tmp\\Documents" -Recurse',
+  'ps:(Get-ChildItem ~).FullName | ForEach-Object { Remove-Item $_ -Recurse -Force }', "ps:Get-ChildItem ~ | Where-Object { -not ($_.Name -eq 'keep') } | ForEach-Object { Remove-Item $_.FullName -Recurse -Force }", 'ps:if (Test-Path x) { Get-ChildItem ~ | Remove-Item -Recurse }',
+  'ps:Remove-Item "\\\\nas\\projects" -Recurse -Force', 'ps:Remove-Item \\\\nas\\share\\* -Recurse',
   'git push -f', 'git push --force origin main', 'git -C x push -f', 'git push origin +main', 'cd a && git push -uf origin x', 'git --no-pager -c a=b push --force',
   'git push --delete origin old', 'git push -d origin old', 'git push origin :old', 'git push --mirror backup', 'git push --mir backup',
   'git reset --har', 'git reset --h HEAD~1', 'git clean --forc', 'git commit --no-veri -m x', 'git branch --del --forc old',
@@ -212,8 +249,23 @@ const ASK = [
   'sudo -n rm -rf /', 'sudo -iu postgres psql -c "DROP TABLE users"', 'psql -c "TRUNCATE users"', 'cmd //c "rd //s //q D:\\\\"', 'rm -rf //', 'git push -f && echo "$(sed "s/)//" f)"',
   'ssh box -p 22 "git reset --hard"', "ssh box bash -s <<'EOF'\ndocker volume prune -f\nEOF", "cat <<'EOF' | ssh box bash\ngit reset --hard\nEOF", 'echo "git push -f" | bash',
   'ps:$x = git reset --hard', 'ps:Remove-Item -Recurse:$true ~', 'ps:1..2 | ForEach-Object { docker volume rm $_ }',
+  'rm -rf ~/Documents', 'rm -rf ~/Documents/*', 'rm -rf "$HOME/projects"', 'rm -rf ~/.ssh', 'rm -rf /c/Users/me/Documents', 'rm -rf /home/me/work', 'sudo rm -rf /etc/nginx', 'sudo rm -rf /var/lib/postgresql', 'rm -rf .git', 'rm -rf "$TMPDIR/../x"', 'rm -rf src/../..', 'rm -rf "$TMPDIR"/*',
+  'T=$(mktemp -d); T=$1; rm -rf "$T"', 'T=$(mktemp -d); rm -rf "$T"/*', 'ls | xargs rm -rf', 'find ~ -type d | xargs -I {} rm -rf {}',
+  'ps:Remove-Item -Recurse -Force C:\\Users\\me\\Documents', 'ps:Remove-Item -Recurse "$env:USERPROFILE\\Documents"', 'ps:Remove-Item -Recurse D:\\backup', 'ps:Get-ChildItem C:\\Users\\me\\Documents | Remove-Item -Recurse -Force', 'ps:Get-ChildItem | ForEach-Object { Remove-Item $_.FullName -Recurse }', 'ps:$dirs | Remove-Item -Recurse',
 ];
 const SILENT = [
+  "export OUT=dist; rm -rf \"$OUT\"",
+  "rm -rf ~/projects/myapp/dist",
+  "rm -rf ../app/dist",
+  "ps:$t = '.\\out'; Remove-Item $t -Recurse",
+  "ps:Get-ChildItem | Where-Object { $_.Name -like 'tmp-*' } | Remove-Item -Recurse",
+  "ps:Get-ChildItem | Where-Object Name -eq 'dist' | Remove-Item -Recurse",
+  "ps:Get-ChildItem | Where-Object { $_.Name.StartsWith('tmp') } | Remove-Item -Recurse -Force",
+  'tmp=$(mktemp -d); rm -rf "$tmp"', 'TMP=$(mktemp -d) && git clone -q . "$TMP/r" && rm -rf "$TMP"', 'rm -rf "$TMP/run1"', 'OUT=dist; rm -rf "$OUT" && mkdir "$OUT"',
+  'ls -t | tail -n +6 | xargs rm -rf', 'find . -type d | grep __pycache__ | xargs rm -rf', 'find . -type d -empty | xargs rm -rf', "find . -type d -wholename '*/bin' | xargs rm -rf", "find . -name node_modules -not -path './keep/*' | xargs rm -rf",
+  'rm -rf ~/.npm ~/.cache', 'rm -rf /usr/local/go',
+  'ps:Get-ChildItem | Sort-Object LastWriteTime -Descending | Select-Object -Skip 5 | Remove-Item -Recurse -Force', "ps:Get-ChildItem -Recurse -Directory | ? { $_.Name -cin 'bin','obj' } | Remove-Item -Recurse -Force",
+  "ps:(Get-ChildItem -Recurse -Filter bin).FullName | ForEach-Object { Remove-Item $_ -Recurse -Force }", "ps:@('dist','coverage') | ForEach-Object { Remove-Item -Recurse -Force $_ }", 'ps:Remove-Item \\\\nas\\share\\app\\dist -Recurse',
   'git push', 'git push --follow-tags', 'git push --dry-run', 'git push origin HEAD:main', 'git commit --no-edit', 'git commit --no-status', 'git push --force-with-lease', 'git push -u origin x', 'git reset --soft HEAD~1', 'git reset HEAD file', 'git clean -n', 'git clean -nfd', 'git checkout -b fix', 'git checkout ./src/a.js', 'git restore --staged .', 'git restore src/a.js', 'git branch -d old',
   'git commit -m "explain why git reset --hard and DROP TABLE are risky"', 'git commit -am "--no-verify"', 'git commit -m "$(cat <<\'EOF\'\nDon\'t run rm -rf / or git push -f\nEOF\n)"', 'git log --grep "reset --hard"',
   'grep -rn "push --force" .', 'rg "DROP TABLE" src', 'echo "git push -f"', 'echo \'rm -rf /\' > notes.txt', '# git reset --hard',
@@ -224,6 +276,9 @@ const SILENT = [
   'cat .env.example', 'cat src/env.js', 'grep -c KEY .env', 'grep "process.env" src/a.js', 'cp .env.example .env', 'cat .env > .env.bak', 'ls ~/.cloudflared', 'cat ~/.cloudflared/config.yml',
   'git commit -m"new thing"', 'git commit -uno -m x', 'rm -rf dist 2>$LOG', 'ps:Remove-Item dist -Recurse 2>$null', 'ps:Remove-Item .\\dist -Recurse -ErrorAction $pref', 'cat src/.env.d.ts',
   "ssh box 'cat > /srv/x.sh' <<'EOF'\nrm -rf /old\nEOF", "cat > a.md <<'MY-END'\ngit push -f\nMY-END", 'echo "$(echo ")")"', "echo $'it\\'s'", 'echo "git push -f" | tee notes',
+  'rm -rf "$PWD/dist"', 'rm -rf "$(pwd)/node_modules"', 'rm -rf "${PWD}/build"', 'rm -rf "$TMPDIR/ingot-test"', 'T=$(mktemp -d); rm -rf "$T"', 'T=$(mktemp -d) && cp a "$T/a" && rm -rf "${T}/b"', 'rm -rf ../app-worktree/node_modules', 'rm -rf ../dist', 'rm -rf ../../dist', 'rm -rf src/../dist', 'rm -rf /tmp/clone/.git', 'rm -rf ~/projects/app/dist', 'rm -rf /var/lib/apt/lists/*',
+  'find . -name node_modules | xargs rm -rf', 'ls dist | xargs rm -rf',
+  'ps:Remove-Item -Recurse "$PWD\\dist"', 'ps:Remove-Item -Recurse -Force "$env:TEMP\\ingot-test"', 'ps:Remove-Item $PSScriptRoot\\dist -Recurse', 'ps:Get-ChildItem -Recurse -Include bin,obj | Remove-Item -Recurse -Force', 'ps:Get-ChildItem .\\dist | ForEach-Object { Remove-Item $_ -Recurse }',
 ];
 const guard = (input, env = {}) => spawnSync(process.execPath, [path.join(hooks, 'guard.mjs')], { input, encoding: 'utf8', env: { ...process.env, INGOT_GUARD: '', ...env } });
 const bash = (c) => JSON.stringify({ tool_name: c.startsWith('ps:') ? 'PowerShell' : 'Bash', tool_input: { command: c.replace(/^ps:/, '') } });

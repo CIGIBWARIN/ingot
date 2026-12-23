@@ -1,0 +1,10 @@
+schema_version: "1.0"
+name: start-whats-next
+description: "/ingot:start what's next? answers in a project Ingot hasn't set up, instead of setting it up."
+context:
+  scaffold_script: scaffold.sh
+execution:
+  max_turns: 15
+  allowed_tools: [Read, Glob, Grep, Skill, Bash, Write, Edit]
+  prompt: |
+    /ingot:start what's next?

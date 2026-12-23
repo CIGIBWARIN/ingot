@@ -38,6 +38,6 @@ Start with the verdict: what must be fixed before launch, or "no blockers found 
 
 Then one line per item, by area, with its source: ✅ fine · 🔧 fixed, and how it was checked · ❓ needs you · ⏭ doesn't apply, and why. Put long areas in a file rather than the reply.
 
-End with the decisions waiting on the user, what to ask a lawyer (always children, sensitive data, or an unclear duty with real stakes), and: "This is a checklist, not legal advice. Legal rules last checked <the oldest date among the ones you used>."
+End with the decisions waiting on the user and what to ask a lawyer (always children, sensitive data, or an unclear duty with real stakes), 5 questions at most between them, the ones that matter most, and: "This is a checklist, not legal advice. Legal rules last checked <the oldest date among the ones you used>."
 
 **Going live:** have the undo step ready first. Afterwards, check that the live version is the one you shipped, that the main task works on the public address, and that the logs show no new errors.
